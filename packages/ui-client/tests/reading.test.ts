@@ -8,7 +8,7 @@
  *           conversation's run gets the service's readable 409 and nothing is sent; footprints survive a reload and are inline role="button" spans opened by Enter/Space (G4);
  *           the service's readingQuestion reads the real askReading output exactly as parseAsk does, and userWords drops the quote (G1 binding); userWords gives nothing for the
  *           program-written messages (write request, widget message, diagram fix, widget fix) and drops the upload list (R13); a widget question (title line plus 「当前参数」 line) reads the same on
- *           both sides with only the words as the person's, and readingAsks ties it to its widget by section and title (widgetIdle for an untitled one);
+ *           both sides with only the words as the person's, and readingAsks ties it to its widget by section and title (widgetIdle for an untitled one); a half-step question (the unknown line, the answer line naming a page, the answer block's title or its section, and the pinned block id) reads the same on both sides, only the words count, it belongs to its reading and never becomes a footprint, and a completed reading_step refreshes the view;
  *           living-reading explorable: in-place widget expand closes AskWindow first, keeps the exact iframe DOM node and 3-slot auto-run quota, routes expanded WIDGET_SEND with R13 marker + live reading_insert + 8255d27 auto-focus, Esc collapses in place (both outer window Esc and iframe-focused WIDGET_ESCAPE with source check; inline WIDGET_ESCAPE is a no-op), and receiver re-reports natural height on leaving fillHeight and forwards Escape in capture phase
  * [POS]: P1-2's UI mechanism acceptance; the controllable model proves mechanism only and never stands in for real-model acceptance; layout and WebKit are covered by the
  *        browser assertions (scripts/sprite/ui-assert-reading.mts), not here
@@ -49,7 +49,7 @@ register('./helpers/tsx-loader.mjs', import.meta.url)
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(specifier, context, next) { if (specifier.endsWith('?url')) return { url: 'data:text/javascript,export default "test-worker-url"', shortCircuit: true }; return next(specifier, context) } export async function load(url, context, next) { const result = await next(url, context); if (url.endsWith('/WidgetFrame.tsx')) return { ...result, source: String(result.source).replaceAll('import.meta.env.BASE_URL', JSON.stringify('/')) }; return result }`), import.meta.url)
 const { createRoot } = await import('react-dom/client')
 const { StudioApp } = await import('../src/mastra/studio/StudioApp.tsx')
-const { askText, askWidgetText, parseAsk, asksOf, footprintRanges, latestReadingWrite, readingSignal, placeFootprints, prose, readingAsks, sentences, wholeMath } = await import('../src/mastra/studio/reading-ask.ts')
+const { askStepText, askText, askWidgetText, parseAsk, stepQuote, stepUnknownOf, asksOf, footprintRanges, latestReadingWrite, readingSignal, placeFootprints, prose, readingAsks, sentences, wholeMath } = await import('../src/mastra/studio/reading-ask.ts')
 const { ParagraphText, shownOffset } = await import('../src/mastra/studio/Reading.tsx')
 const { DEFAULT_SHAPE, SPRITE_KEY } = await import('../src/mastra/studio/sprite-place.ts')
 const { widgetQuote } = await import('../src/mastra/studio/widget-params.ts')
@@ -98,6 +98,9 @@ test('reading-ask: the question format reads back; replies attach to their quest
   assert.deepEqual(latestReadingWrite([ask, msg, patched]), { callId: 'c6', itemId: 'item-3' }, 'reading_patch 也让本轮自动跟焦')
   const [{ en }, { zh }] = await Promise.all([import('../src/i18n/locales/en.ts'), import('../src/i18n/locales/zh.ts')])
   assert.deepEqual([en.process.toolNames.reading_patch, zh.process.toolNames.reading_patch], ['Edit the reading', '改解读'])
+  const stepped = message('m8', 'assistant', [call('c8', 'reading_step', { itemId: 'item-4', blockId: 'p1' }, { itemId: 'item-4' })])
+  assert.equal(readingSignal([msg, patched, stepped]), 'c1,c5,c6,c8', '留下的半步也让解读刷新')
+  assert.deepEqual([en.process.toolNames.reading_step, zh.process.toolNames.reading_step], ['Leave a half-step', '留半步'])
 })
 
 test('reading prose: **bold** and `code` are drawn without their markers; quotes, footprints and an old question that quoted the markers all use the shown text', () => {
@@ -233,6 +236,25 @@ test('a widget question: two program lines as its quote, the person\'s words aft
   assert.equal(readingAsks(reading('增益', 3), [ask]).length, 0, '节不同不算这块')
   const idle = { ...parseAsk(askWidgetText(widgetQuote(S.reading.widgetIdle, undefined, {}), '2. 机制', 'Free energy', '演示什么'))!, messageId: 'n', identity: ask.identity, reply: '', createdAt: 0 }
   assert.equal(readingAsks(reading(), [idle]).length, 1, '没标题的小实验按 widgetIdle 认')
+})
+
+test('a half-step question: two program lines (the unknown, where the answer is) as its quote, the pinned block id, the person\'s words after; both parsers agree and it is never a footprint', () => {
+  const block = (id: string, title?: string) => ({ id, ...(title ? { kind: 'table', title, columns: ['a'], rows: [] } : { text: 'Forward connections carry prediction error.' }), source: { kind: 'inference' } })
+  const reading = { itemTitle: 'Free energy', sections: [{ id: 's1', ord: 1, title: '为什么值得读', paragraphs: [block('p1')] }, { id: 's2', ord: 2, title: '证据', paragraphs: [block('p2', '重复抑制表'), block('p3')] }] } as never
+  const onPage = stepQuote({ blockId: 'p1', unknown: '去掉人口画像后  ρ 会升还是降？', answerAt: { page: 4 }, createdAt: '' }, reading)
+  assert.equal(onPage, '半步「去掉人口画像后 ρ 会升还是降？」\n答案在 p.4')
+  assert.equal(stepQuote({ blockId: 'p1', unknown: 'x', answerAt: { blockId: 'p2' }, createdAt: '' }, reading), '半步「x」\n答案在 重复抑制表', 'an answer block with a title names it')
+  assert.equal(stepQuote({ blockId: 'p1', unknown: 'x', answerAt: { blockId: 'p3' }, createdAt: '' }, reading), '半步「x」\n答案在 2. 证据', 'an untitled answer block names its section')
+  const text = askStepText(onPage, '1. 为什么值得读', 'Free energy', ' 我猜会降 ', 'p1')
+  assert.equal(text, '> 半步「去掉人口画像后 ρ 会升还是降？」\n> 答案在 p.4\n— 解读《Free energy》· 1. 为什么值得读（段 p1）\n\n我猜会降')
+  const ui = parseAsk(text)!
+  assert.deepEqual(readingQuestion(text), ui, '服务与界面读法一致')
+  assert.equal(userWords(text), '我猜会降', '两行程序文字不算用户的话')
+  assert.equal(stepUnknownOf(ui.quote), '去掉人口画像后 ρ 会升还是降？')
+  assert.equal(stepUnknownOf('去掉人口画像后'), null)
+  const ask = { ...ui, messageId: 'm', identity: { topicId: 't', taskId: 'a' }, reply: '', createdAt: 0 }
+  assert.equal(readingAsks(reading, [ask]).length, 1, 'it belongs to its reading')
+  assert.deepEqual(placeFootprints(reading, [ask]).get('p1'), { ranges: [], margin: [] }, 'a half-step question leaves no footprint')
 })
 
 test('program-written messages are not the person\'s words: write request, widget message, diagram fix, widget fix, the upload list', () => {

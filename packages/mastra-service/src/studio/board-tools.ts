@@ -3,7 +3,7 @@
  *          the current main run id and the run-target resolution
  * [OUTPUT]: createBoardTools: board_view (the target sheet's structure: element type, text, arrow ends, author, the user's viewport; never an image) /
  *           board_draw (ElementSkeleton fragments, queued for the app to lay out) / board_update (the AI's own elements) / board_erase (R5), all against the run's
- *           target (R16); canvasView; topicState: the per-request topic state (the run's target canvas, the user's takeaways, existing readings with where to read a block / patch it / insert one, materials, speech habits, capped)
+ *           target (R16); canvasView; topicState: the per-request topic state (the run's target canvas, the user's takeaways, existing readings with where to read a block / patch it / insert one, plus one line for a reading's undismissed half-step (its words and pinned block), materials, speech habits, capped)
  * [POS]: the AI's only path onto the board (R4). Topic and sheet always derive from the session identity — the parameters carry neither; every write records its
  *        conversation and run, snapshots are written by the application when the run ends. A draw returns before the app lays it out: the card and board_view say so
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -149,7 +149,10 @@ export function topicState(studio: Studio, topicId: string, limit = TOPIC_STATE_
   // ---- The user's takeaways (S6): newest first, text verbatim, evidence as block titles; challenge them after writing, never edit the user's words ----
   const sediment = studio.sediment.list(topicId).items.map(item =>
     `- 「${item.text}」（${item.origin === 'quoted' ? '原话引用' : '自写'}${item.links.length ? ` · 证据 ${item.links.map(link => link.deleted ? `「${link.title}」白板已删` : `「${link.title}」`).join('、')}` : ''}）`)
-  const readings = studio.readings.list(topicId).map(item => `- ${item.itemId} · 《${item.title}》· ${item.sections} 节`)
+  const readings = studio.readings.list(topicId).flatMap(item => {
+    const step = studio.steps.of(topicId, item.itemId)
+    return [`- ${item.itemId} · 《${item.title}》· ${item.sections} 节`, ...(step ? [`  你留的半步（钉在块 ${step.blockId}，用户还没收起）：「${step.unknown}」`] : [])]
+  })
   const items = materials.map(item => `- ${item.id} · ${item.kind} · ${item.title} · ${item.addedBy === 'you' ? '用户放的' : 'AI 带来的'} · 读到 ${Math.round(item.readProgress * 100)}%`)
   const lines = [...head]
   let used = estimateTokens(lines.join('\n')), omitted = 0

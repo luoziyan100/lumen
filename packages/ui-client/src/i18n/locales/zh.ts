@@ -53,6 +53,7 @@ export const zh: Messages = {
       widgetIdle: '交互小实验', widgetRun: '打开', widgetExpand: '放大查看', widgetCollapse: '收起 Esc',
       widgetAsk: '就这个小实验问 AI', widgetFootprint: '你问过这个小实验，点开看问答', widgetControls: '小实验参数',
       widgetFailed: '这个小实验没能运行起来', widgetFix: '请 AI 修正',
+      step: { open: '打开这个半步，就它问 AI', dismiss: '收起这个半步' },
       ask: {
         label: '就这一句问 AI', placeholder: '问这一句', send: '发送', close: '关闭',
         keep: '把我的话记成沉淀', kept: '已记成你的沉淀', keepFailed: '没能存下：',
@@ -149,7 +150,7 @@ export const zh: Messages = {
     toolNames: {
       search_papers: '检索文献', openalex_search: '检索文献', web_search: '网页搜索', search_web: '网页搜索', extract_pdf: '读取 PDF',
       fetch_url: '抓取网页', read_url: '抓取网页', web_fetch: '抓取网页', board_view: '看白板', board_draw: '在白板上画', board_update: '改白板',
-      board_erase: '擦白板', board_look: '看白板画面', reading_view: '看解读', reading_write: '写解读', reading_insert: '补一块进解读', reading_patch: '改解读', write_file: '写入文件', edit_file: '编辑文件', read_file: '读取文件', list_materials: '查看材料',
+      board_erase: '擦白板', board_look: '看白板画面', reading_view: '看解读', reading_write: '写解读', reading_insert: '补一块进解读', reading_patch: '改解读', reading_step: '留半步', write_file: '写入文件', edit_file: '编辑文件', read_file: '读取文件', list_materials: '查看材料',
       read_material: '阅读材料', list_files: '浏览工作区', list_dir: '列目录', grep: '检索内文', glob: '查找文件', run_code: '运行代码',
       execute_command: '执行命令', todo_write: '更新进度', update_plan: '更新进度', ask_user: '询问用户', spawn_subagent: '子代理',
       wait_subagents: '等待子代理', get_subagent_output: '读子代理结果', kill_subagent: '中止子代理', look_at_image: '查看图像',

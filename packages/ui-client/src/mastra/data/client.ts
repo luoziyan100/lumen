@@ -3,7 +3,7 @@
  * [OUTPUT]: LumenApi, Connection, the topic/session catalog (rename, archive and delete of topics and conversations, the archived listing — R18–R20), library and topic references, the sheet list and the user's selected sheet (R16; silent on an older service
  *           without the route, other failures throw), the user's sheet delete and which sheet holds an element (R17; an older service answers unsupported/unknown as due), the canvas
  *           (scene by ETag, the user's save of changed elements, the commit of an AI op the app laid out, restore/dismiss of AI erasures, viewport, glance, image files), the sediment endpoints
- *           (entries/offers/invites, R13: user HTTP only) and speech habits, the topic's readings and one reading by ETag (read-only), RequestError carrying status and JSON body (messages map through the code into the UI language, i18n I6),
+ *           (entries/offers/invites, R13: user HTTP only) and speech habits, the topic's readings and one reading by ETag (its half-step included; the person's only write is dismissing the half-step), the usage record (H7: open / first_action, failures swallowed) and the userEdit hook called on a board save, RequestError carrying status and JSON body (messages map through the code into the UI language, i18n I6),
  *           whole skill packages, diagnostics and issue evaluation, snapshots with specialist usage, and ETag file versions; identities are {topicId, taskId}, reads and writes of one
  *           conversation serialize, and a manual unread is never overwritten by a late automatic ack
  * [POS]: the new client's single network boundary; it exposes no catalog write that would create empty sessions early, submit preparation rides the open binding; an attachment is read fully before entering the library referenced into the current topic, and a failure sends no truncated request
@@ -17,8 +17,8 @@ export interface Connection { baseUrl: string; token: string; error?: string }
 export interface Identity { topicId: string; taskId: string }
 export type { SessionSummary as SessionInfo, ArchivedSession, Page } from '../../../../mastra-service/src/catalog/types.ts'
 import type { SessionSummary as SessionInfo, ArchivedSession, Page } from '../../../../mastra-service/src/catalog/types.ts'
-export type { Topic, LibraryItem, TopicMaterial, Sheet, SedimentEntry, SedimentOffer, SedimentInvite, SpeechHabit, CanvasScene, CanvasElement, CanvasOp, CanvasErasure, Viewport, Reading, ReadingSection, ReadingParagraph, ReadingTextBlock, ReadingTableBlock, ReadingDiagramBlock, ReadingWidgetBlock, ReadingSummary, WidgetParam } from '../../../../mastra-service/src/studio/types.ts'
-import type { Topic, LibraryItem, TopicMaterial, Sheet, SedimentEntry, SedimentOffer, SedimentInvite, SpeechHabit, CanvasScene, CanvasElement, Viewport, Reading, ReadingSummary } from '../../../../mastra-service/src/studio/types.ts'
+export type { Topic, LibraryItem, TopicMaterial, Sheet, SedimentEntry, SedimentOffer, SedimentInvite, SpeechHabit, CanvasScene, CanvasElement, CanvasOp, CanvasErasure, Viewport, Reading, ReadingSection, ReadingParagraph, ReadingTextBlock, ReadingTableBlock, ReadingDiagramBlock, ReadingWidgetBlock, ReadingSummary, ReadingStep, ReadingStepAnswer, UsageKind, WidgetParam } from '../../../../mastra-service/src/studio/types.ts'
+import type { Topic, LibraryItem, TopicMaterial, Sheet, SedimentEntry, SedimentOffer, SedimentInvite, SpeechHabit, CanvasScene, CanvasElement, Viewport, Reading, ReadingSummary, UsageKind } from '../../../../mastra-service/src/studio/types.ts'
 /** writable: newest live sheet (old field). selected/target come from R16 services; optional so an older service still parses. */
 /** An image of the canvas as Excalidraw keeps it (BinaryFileData's stored fields). */
 export interface CanvasFile { id: string; mimeType: string; dataURL: string }
@@ -60,6 +60,8 @@ export class LumenApi {
   private readonly readChanges = new Map<string, Promise<{ changed: boolean }>>()
   readonly sdk: MastraClient
   readonly connection: Connection
+  /** Called when the person saves strokes on a board (H7's first action); the shell sets it, nothing else reads it */
+  userEdit: (() => void) | null = null
   constructor(connection: Connection) {
     const url = new URL(connection.baseUrl)
     if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname) || url.username || url.password) throw new Error('Invalid local service address')
@@ -162,6 +164,7 @@ export class LumenApi {
   }
   /** The user's changed elements (and images new to the service); kept: stored copies that beat what was sent, to apply as they are. */
   saveCanvas(sheetId: string, elements: unknown[], files: CanvasFile[] = []) {
+    if (elements.length) this.userEdit?.()
     return this.request<{ saved: number; kept: CanvasElement[] }>(`${this.sheetPath(sheetId)}/canvas`, 'PUT', files.length ? { elements, files } : { elements })
   }
   /** What the app laid out for one AI op; the first commit consumes it (a second answers board.op_done). */
@@ -190,6 +193,10 @@ export class LumenApi {
     if (!response.ok) throw new Error(serviceErrorText(await response.json().catch(() => null), t().data.requestFailed(response.status)))
     return { reading: await response.json() as Reading, etag: response.headers.get('ETag'), missing: false }
   }
+  /** The person's × on a half-step: the service stamps it dismissed and the next read carries step: null */
+  dismissStep(topicId: string, itemId: string) { return this.request<void>(`/lumen/topics/${encodeURIComponent(topicId)}/readings/${encodeURIComponent(itemId)}/step`, 'DELETE') }
+  /** H7: the app's open and the first action after it, kind and topic only; a failure loses one measurement, never the action */
+  recordUsage(kind: UsageKind, topicId: string) { return this.request<void>('/lumen/usage', 'POST', { kind, topicId }).catch(() => {}) }
   library() { return this.request<{ items: LibraryItem[] }>('/lumen/library') }
   materials(topicId: string) { return this.request<{ items: TopicMaterial[] }>(`/lumen/topics/${encodeURIComponent(topicId)}/materials`) }
   reference(topicId: string, itemId: string) { return this.request<{ referenced: boolean }>(`/lumen/topics/${encodeURIComponent(topicId)}/materials`, 'POST', { itemId }) }

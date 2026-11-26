@@ -1,16 +1,16 @@
 /**
  * [INPUT]: native messages (feed's messageRole/messageText), MODEL_TEXT's question format and its READING_PLACE line, widget-params' widgetTitleOf, the service error catalog
- * [OUTPUT]: prose (a prose block's shown text and its bold, code and formula marks; a formula keeps its `$…$` source in the shown text, so quotes carry the TeX), wholeMath (a range widened so it never cuts a formula), askText / askWidgetText / parseAsk (a reading question and back; a widget question's quote keeps its two lines), asksOf (each question with the assistant reply that followed it), readingAsks (the questions of one reading: about its sentences or its widgets), footprintRanges (where a quote stands exactly in a paragraph),
- *           sentences / likeness / placeFootprints (every sentence question's place: exact, edited on the closest sentence of its block or section, or at a block's edge; never dropped), readingSignal (completed reading_write / reading_insert / reading_patch calls, the refresh signal), latestReadingWrite (the current turn's latest completed reading write's callId/itemId for auto-focus), answered (a request has an assistant message after it), sendErrorText (a native send refusal in the UI language)
+ * [OUTPUT]: prose (a prose block's shown text and its bold, code and formula marks; a formula keeps its `$…$` source in the shown text, so quotes carry the TeX), wholeMath (a range widened so it never cuts a formula), askText / askWidgetText / askStepText / parseAsk (a reading question and back; a widget or half-step question's quote keeps its two lines), stepQuote / stepUnknownOf (a half-step question's two program lines and back), asksOf (each question with the assistant reply that followed it), readingAsks (the questions of one reading: about its sentences, its widgets or its half-step; a half-step question never becomes a footprint), footprintRanges (where a quote stands exactly in a paragraph),
+ *           sentences / likeness / placeFootprints (every sentence question's place: exact, edited on the closest sentence of its block or section, or at a block's edge; never dropped), readingSignal (completed reading_write / reading_insert / reading_patch / reading_step calls, the refresh signal), latestReadingWrite (the current turn's latest completed reading write's callId/itemId for auto-focus), answered (a request has an assistant message after it), sendErrorText (a native send refusal in the UI language)
  * [POS]: pure helpers behind the Reading view. Footprints are not stored anywhere: they are rebuilt from the conversation's own messages, so a reload or another device
  *        shows the same underlines and nothing new is persisted
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import type { MastraDBMessage } from '@mastra/client-js'
 import { serviceErrorText, t } from '../../i18n/index.ts'
-import { MODEL_TEXT, READING_PLACE } from '../../i18n/locales/model.ts'
+import { MODEL_TEXT, READING_PLACE, STEP_ASK } from '../../i18n/locales/model.ts'
 import { messageRole, messageText } from '../data/feed.ts'
-import type { Identity, Reading, ReadingSection } from '../data/client.ts'
+import type { Identity, Reading, ReadingSection, ReadingStep } from '../data/client.ts'
 import { widgetTitleOf } from './widget-params.ts'
 
 /** Whitespace runs collapse to one space; quotes match on this form. */
@@ -58,6 +58,27 @@ export function askText(quote: string, section: string, item: string, words: str
 /** A question asked from a widget: its quote is the two program lines of widgetQuote, each kept on its own line */
 export function askWidgetText(quote: string, section: string, item: string, words: string) {
   return MODEL_TEXT.askReading(quote.split('\n').map(squash).filter(Boolean).join('\n'), section, item, words.trim())
+}
+
+/** A question asked from a half-step: its quote is the two program lines of stepQuote, and it names the pinned block like a sentence question */
+export function askStepText(quote: string, section: string, item: string, words: string, blockId: string) {
+  return MODEL_TEXT.askReading(quote.split('\n').map(squash).filter(Boolean).join('\n'), section, item, words.trim(), blockId)
+}
+
+/** The two program lines of a half-step question: the unknown, then where the answer is — a page, else the answer block's title, else that block's section */
+export function stepQuote(step: ReadingStep, reading: Reading): string {
+  const head = MODEL_TEXT.stepAsk.unknown(squash(step.unknown))
+  if ('page' in step.answerAt) return `${head}\n${MODEL_TEXT.stepAsk.page(step.answerAt.page)}`
+  const { blockId } = step.answerAt
+  const section = reading.sections.find(item => item.paragraphs.some(paragraph => paragraph.id === blockId))
+  const block = section?.paragraphs.find(paragraph => paragraph.id === blockId)
+  const title = (block && 'title' in block && block.title) || (section ? sectionLabel(section) : '')
+  return `${head}\n${MODEL_TEXT.stepAsk.block(title)}`
+}
+
+/** The unknown of a half-step question (its quote read back, lines joined by a space); null for any other question */
+export function stepUnknownOf(quote: string): string | null {
+  return STEP_ASK.exec(quote)?.[1] ?? null
 }
 
 /** A user message written by askText, read back; anything else is null. */
@@ -184,7 +205,7 @@ export function placeFootprints(reading: Reading, asks: Ask[]): Map<string, Para
   const edge = (id: string, quote: string) => { const entry = placed.get(id)!; if (!entry.margin.includes(quote)) entry.margin.push(quote) }
   for (const ask of asks) {
     const key = `${ask.quote}\n${ask.blockId ?? ask.section}`
-    if (ask.item !== reading.itemTitle || !ask.quote || seen.has(key) || widgetTitleOf(ask.quote) !== null) continue
+    if (ask.item !== reading.itemTitle || !ask.quote || seen.has(key) || widgetTitleOf(ask.quote) !== null || stepUnknownOf(ask.quote) !== null) continue
     seen.add(key)
     const own = ask.blockId ? paragraphs.find(paragraph => paragraph.id === ask.blockId) : undefined
     const hits = (own ? [own] : paragraphs).flatMap(paragraph => footprintRanges(paragraph.text, [ask.quote]).map(range => ({ id: paragraph.id, range })))
@@ -218,6 +239,7 @@ export function readingAsks(reading: Reading, asks: Ask[]): Ask[] {
   const widgets = new Set(reading.sections.flatMap(section => section.paragraphs.flatMap(paragraph => paragraph.kind === 'widget' ? [`${sectionLabel(section)}\n${paragraph.title || idle}`] : [])))
   return asks.filter(ask => {
     if (ask.item !== reading.itemTitle) return false
+    if (stepUnknownOf(ask.quote) !== null) return true
     const widget = widgetTitleOf(ask.quote)
     return widget !== null ? widgets.has(`${ask.section}\n${widget}`) : prosed
   })
@@ -227,9 +249,9 @@ function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' ? value as Record<string, unknown> : {}
 }
 
-const READING_WRITES = new Set(['reading_write', 'reading_insert', 'reading_patch'])
+const READING_WRITES = new Set(['reading_write', 'reading_insert', 'reading_patch', 'reading_step'])
 
-/** The ids of completed reading_write, reading_insert and reading_patch calls: a new id means a section or block landed or changed, so the view refetches (no second event protocol). */
+/** The ids of completed reading_write, reading_insert, reading_patch and reading_step calls: a new id means a section, block or half-step landed or changed, so the view refetches (no second event protocol). */
 export function readingSignal(messages: MastraDBMessage[]): string {
   const done: string[] = []
   for (const message of messages) for (const part of message.content.parts) {
@@ -239,7 +261,7 @@ export function readingSignal(messages: MastraDBMessage[]): string {
   return done.join(',')
 }
 
-/** The latest completed reading_write / reading_insert / reading_patch call and its material id, so the centre stage can auto-focus what the AI just wrote. */
+/** The latest completed reading_write / reading_insert / reading_patch / reading_step call and its material id, so the centre stage can auto-focus what the AI just wrote. */
 export function latestReadingWrite(messages: MastraDBMessage[]): { callId: string; itemId: string } | null {
   // Only the current turn: a write in older history is not news, however late that history loads
   let turn = messages.length

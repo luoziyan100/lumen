@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ingestion/files 的有界 Workspace 字节读取与只创建新文件保存、研究 HTTP、unpdf、可选资料库收入回调
- * [OUTPUT]: extractPdfPages/pdfText（纯函数，资料库读取共用）与 createPdfTool：保留换行、PDF 页码的全文与分段结果
+ * [OUTPUT]: extractPdfPages/pdfText（纯函数，资料库读取共用）与 createPdfTool：保留换行、PDF 页码的全文与分段结果；to_library 时原样带上收入回调给的 note
  * [POS]: 文档摄取能力；本地原件只通过工作区读取，远程原件只在 to_library 时进资料库，解析资源始终释放
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -57,7 +57,7 @@ export function createPdfTool(http: ResearchHttp, intake?: LibraryIntake) {
         library = await intake(context, { name: name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`, bytes, sourceUrl: response!.url, kind: 'pdf' })
       }
       return { source, totalPages: pages.length, content: text.slice(offset, offset + limit), totalChars: text.length, offset, truncated: offset + limit < text.length, savedAs: save_as, empty: !text.trim(),
-        ...(library ? { libraryItemId: library.itemId, libraryTitle: library.title } : {}) }
+        ...(library ? { libraryItemId: library.itemId, libraryTitle: library.title, ...(library.note ? { note: library.note } : {}) } : {}) }
     },
   })
 }

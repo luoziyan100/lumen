@@ -4,9 +4,10 @@
  *           with blockId, that one block in full, html included; both say the source lives in the reading store, not the workspace),
  *           reading_widget_guide (read-only: the widget handbook from widget-guide.ts, fetched before writing a widget), reading_write (append, or replace a section by id;
  *           mixed prose/table/diagram/widget blocks; the widget line is its shape plus 「先调 reading_widget_guide」), reading_insert (add one block into an existing section after a given block or at the end, for inline visual follow-ups),
- *           and reading_patch (edit one block in place by exact-once old→new edits plus title/caption/params; source untouched, so no quote is checked again)
+ *           reading_patch (edit one block in place by exact-once old→new edits plus title/caption/params; source untouched, so no quote is checked again),
+ *           and reading_step (leave the reading's one half-step: a concrete unknown pinned to an existing block, with its answer on a page of the PDF or in another block; the latest replaces)
  * [POS]: the AI's only way to write a reading. The program checks only what would break a promise — the material is this topic's (R15), every paper quote occurs on the cited page
- *        of exactly the text read_material returns, and the caps; what medium (text vs table/diagram/widget) and how deep is the model's call. Main agent only; refusals name the item to fix
+ *        of exactly the text read_material returns, and the caps; a half-step only needs its block, its answer page or block and ≤160 characters — whether it is a good question is the model's call; what medium (text vs table/diagram/widget) and how deep is the model's call. Main agent only; refusals name the item to fix
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { createTool } from '@mastra/core/tools'
@@ -14,6 +15,7 @@ import { z } from 'zod'
 import type { BoardWriter } from './board-tools.ts'
 import { notReferenced, StudioError } from './errors.ts'
 import { blockNotFound, normalizeQuote, quoteFound, READING_LIMITS, readingInput, readingInsertInput, readingPatchInput, type ReadingBlockInput } from './reading.ts'
+import { STEP_LIMITS } from './reading-step.ts'
 import type { Studio } from './studio.ts'
 import type { createMaterialAccess, TopicResolver } from './tools.ts'
 import type { ReadingParagraph } from './types.ts'
@@ -120,6 +122,32 @@ export function createReadingTools(studio: Studio, access: Access, topicOf: Topi
         const origin = await writer(context)
         const { sectionId, block } = studio.readings.patch(origin.topicId, itemId, input, origin)
         return { sectionId, blockId: block.id, kind: 'kind' in block ? block.kind : 'text', ...('html' in block ? { htmlBytes: Buffer.byteLength(block.html) } : {}), ...('params' in block && block.params ? { params: block.params } : {}) }
+      },
+    }),
+    reading_step: createTool({ id: 'reading_step',
+      description: `在解读的某一块旁边留一个半步。半步是材料里一个具体的未知，答案在原文里，比如「去掉人口画像后 ρ 会升还是降？」，答案在第 4 页。它不问用户想怎样、想先看哪部分。blockId 是它钉住的那一块（reading_view 里的 id）；unknown 是那个未知，一句话，≤${STEP_LIMITS.unknown} 字；answerAt 是答案在哪：{ page }（PDF 的页码）或 { blockId }（这份解读里的另一块）。给了 answerAt，就不在正文和对话里把答案说出来。每份解读只留一个，再留会覆盖前一个；用户可以收起。没有合适的未知就不留。`,
+      inputSchema: z.object({ itemId: z.string().min(1).max(128), blockId: z.string().min(1).max(64), unknown: z.string().max(STEP_LIMITS.unknown * 2),
+        answerAt: z.union([z.object({ page: z.number().int().min(1) }).strict(), z.object({ blockId: z.string().min(1).max(64) }).strict()]) }),
+      execute: async ({ itemId, blockId, unknown, answerAt }, context) => {
+        const opened = await access.open(context, itemId)
+        const unknownText = unknown.replace(/\s+/g, ' ').trim()
+        if (!unknownText || unknownText.length > STEP_LIMITS.unknown)
+          throw new StudioError(`unknown ${unknownText ? `有 ${unknownText.length} 字，最多 ${STEP_LIMITS.unknown} 字；只写那一个未知` : '是空的；写材料里那一个具体的未知'}`, 400, 'reading.block_invalid', { paragraph: 1, blockId })
+        const reading = studio.readings.view(opened.topicId, itemId)
+        const blocks = new Set(reading?.sections.flatMap(section => section.paragraphs.map(paragraph => paragraph.id)) ?? [])
+        if (!blocks.has(blockId)) throw blockNotFound(blockId)
+        if ('page' in answerAt) {
+          if (opened.item.mediaType !== PDF)
+            throw new StudioError(`「${opened.item.title}」没有页码；answerAt 改成 { blockId }，指向解读里给出答案的那一块`, 400, 'reading.page_not_applicable', { paragraph: 1 })
+          const pages = await access.pages(opened.item, opened.bytes, context?.abortSignal)
+          if (answerAt.page > pages.length)
+            throw new StudioError(`answerAt 写的是第 ${answerAt.page} 页，这份 PDF 只有 ${pages.length} 页；用 read_material({ itemId: "${itemId}", page }) 找到答案所在的那一页`, 400, 'reading.page_out_of_range', { paragraph: 1, page: answerAt.page, pages: pages.length })
+        } else if (!blocks.has(answerAt.blockId))
+          throw new StudioError(`answerAt 指的块 ${answerAt.blockId} 不在这份解读里；先不带 blockId 调一次 reading_view({ itemId }) 看现有各块的 id，或改成 { page }`, 404, 'reading.block_invalid', { paragraph: 1, blockId: answerAt.blockId })
+        const { threadId, runId } = await writer(context)
+        const left = studio.steps.leave(opened.topicId, itemId, { blockId, unknown: unknownText, answerAt }, { threadId, runId })
+        if (!left) throw blockNotFound(blockId)
+        return { itemId, blockId, unknown: left.step.unknown, answerAt, replaced: left.replaced, note: '半步已钉在那一块旁边；用户点开它才去找答案，不在正文和对话里说出答案' }
       },
     }),
   }

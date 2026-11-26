@@ -15,6 +15,7 @@
  *           the fix request reaches the conversation (Chromium carries the error text; WebKit mutes the opaque-origin sandbox's own inline-script errors to "Script error.",
  *           which the request carries as given) and never sediment; with the conversation open a widget footprint reveals its question there, the window shows no answers,
  *           and a send closes it. The deliberate widget's runtime error is the only script error tolerated
+ *           and, every pass, the half-step suite of reading-step-checks.ts on its own topic (the fixture model writes four sections and one reading_step there once per run)
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; screenshots land in the evidence directory, never in the repo
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -31,6 +32,7 @@ import { pagedPdf } from '../../../mastra-service/tests/studio/library-fixtures.
 import { ensureTopic } from '../../../mastra-service/tests/topic-fixture.ts'
 import { DEFAULT_SHAPE, SPRITE_KEY } from '../../src/mastra/studio/sprite-place.ts'
 import { messageRole, messageText } from '../../src/mastra/data/feed.ts'
+import { seedStepTopic, stepChecks, stepItem, stepModel } from './reading-step-checks.ts'
 
 const out = process.argv[2]
 if (!out) throw new Error('evidence dir required')
@@ -90,6 +92,7 @@ const model = (() => {
     const text = JSON.stringify(request.messages[index])
     const results = request.messages.slice(index).filter(message => message.role === 'tool').length
     const item = /材料 id：([^）"\\]+)/.exec(text)?.[1]
+    if (text.includes('写一份解读') && item === stepItem.id) return stepModel(service.application.studio, results, call, textReply)
     if (text.includes('写一份解读') && item) {
       if (results === 0) return call('reading_write', { itemId: item, title: '笔记在说什么', paragraphs: [
         { text: '这份笔记把大脑说成一台不断预测的机器：它最小化自由能，也就是让预测和感觉之间的落差变小。', source: { kind: 'paper', quote: 'The brain minimises free energy over time' } },
@@ -127,6 +130,7 @@ await publishDiscovery(lock, `http://127.0.0.1:${address.port}`)
 const studio = service.application.studio
 ensureTopic({ studio }, 'fe', TOPIC)
 ensureTopic({ studio }, 'blank', EMPTY)
+await seedStepTopic(studio)
 // The second line reads like a real quoted sentence (60–200 characters), so the screenshots show the quote line as a real reading does
 const LINE = n => `Prediction error is minimised at level ${n}, so the representations there come to explain away the input that arrives from the level below.`
 const pages = Array.from({ length: 9 }, (_, i) => [`Section ${i + 1} of the free energy principle`, LINE(i + 1)])
@@ -271,11 +275,11 @@ const controls = page => paramFigure(page).evaluate(figure => {
     mode: row.querySelector('[data-param="mode"] button')?.textContent?.trim() ?? '', readout: row.querySelector('[data-param="gain"] output')?.textContent ?? '',
     below: row.getBoundingClientRect().top >= iframe.getBoundingClientRect().bottom - 1, overflow: row.scrollWidth > row.clientWidth + 1 } : null
 })
-async function userMessages() {
-  const sessions = (await (await fetch(`http://127.0.0.1:${address.port}/lumen/topics/fe/sessions`, { headers: { Authorization: `Bearer ${lock.identity}` } })).json()).items
+async function userMessages(topic = 'fe') {
+  const sessions = (await (await fetch(`http://127.0.0.1:${address.port}/lumen/topics/${topic}/sessions`, { headers: { Authorization: `Bearer ${lock.identity}` } })).json()).items
   const texts = []
   for (const s of sessions) {
-    const id = encodeURIComponent(`fe:${s.taskId}`)
+    const id = encodeURIComponent(`${topic}:${s.taskId}`)
     const messages = (await (await fetch(`http://127.0.0.1:${address.port}/api/agent-controller/lumen/sessions/${id}/threads/${id}/messages`, { headers: { Authorization: `Bearer ${lock.identity}` } })).json()).messages ?? []
     for (const message of messages) if (messageRole(message) === 'user') texts.push(messageText(message))
   }
@@ -294,7 +298,8 @@ try {
     const name = n => `${out}/${useWebkit ? 'webkit-' : ''}${locale}-${w}-${dark ? 'dark' : 'light'}-${n}.png`
     const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 })
     const page = await context.newPage()
-    const errors = []; page.on('pageerror', error => errors.push(error.message))
+    const errors = [], reloading = { on: false }
+    page.on('pageerror', error => { if (useWebkit && reloading.on && /due to access control checks/.test(error.message)) console.log(`EXCUSED ${tag} fetch cut by reload: ${error.message.slice(0, 160)}`); else errors.push(error.message) })
     await page.addInitScript(seedLocale, locale)
     if (dark) await page.addInitScript(seedDark)
     await page.goto(`http://localhost:${port}/`)
@@ -741,6 +746,8 @@ try {
       check(`${tag} 行内按钮变为「打开解读」`, (await page.locator('.material').filter({ hasText: /notes/i }).locator('.material-reading').textContent()) === S.reading.open)
       await page.screenshot({ path: name('live-done') })
     }
+    // ---- The half-step task (2026-11-26): its own topic, every pass ----
+    await stepChecks({ page, tag, name, studio, check, visibleAt, dragSelect, userMessages, first: pass === 0, locale, reloading })
     const unexpected = errors.filter(message => !/missingValue/.test(message))
     check(`${tag} 无脚本错误（故意抛错的小实验 missingValue 除外）`, !unexpected.length, unexpected.join('; ').slice(0, 200))
     await context.close()

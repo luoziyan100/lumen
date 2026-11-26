@@ -3,7 +3,8 @@
  * [OUTPUT]: the Reading view's styles: the in-view scroller, one centred 960px column whose prose/headings/quotes/tables/diagrams stay within 700px while interactive widgets use the full column width and expand in place (`position: fixed`, solid light surface, `.studio-center:has(.reading-widget.is-expanded)` raised to z-index 50 above glass side panes and floating sprite, same-height slot placeholder); numbered section titles, the paper quote under each sourced block, source chips, footprint underlines (inline, wrapping like text; dashed once the sentence changed) and the edge mark of a question with no sentence left (22px, line height kept),
  *           the host-drawn widget control row and the quiet runtime-failure line (both inside the stage; light surfaces re-declared when expanded), the widget bar's ask button and footprint mark,
  *           the selection window (solid surface, quote clamped to two lines and keeping a widget question's line break, Markdown replies at window size scrolling inside its max height, growing input) and the material row's reading action;
- *           the empty view's start block (the 300px typewriter alone, centred)
+ *           the empty view's start block (the 300px typewriter alone, centred); the half-step slip: under its block inside the 700px measure, and in the margin beside the block's top when
+ *           the scroller's content box (a size container; the sprite's padding counts against it) is at least 1140px
  * [POS]: Reading.tsx's own sheet next to studio.css; existing tokens only (solid light island for expanded widgets matches .widget-iframe). The window is a control and keeps a solid surface under glass/paper skins
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -126,3 +127,15 @@ html[data-justify="true"] .reading-para { text-align: justify; }
 
 .reading-math .katex { font-size: 1.05em; }
 .reading-math.is-display { display: block; margin: 0.5em 0; overflow-x: auto; overflow-y: hidden; }
+
+/* ---- The half-step slip (H5): beside its block in the margin outside the 700px measure when the view is wide, under the block otherwise; only its words and a × ---- */
+.reading-scroll { container-type: inline-size; }
+.reading-pinned { position: relative; }
+.reading-step { box-sizing: border-box; display: flex; align-items: flex-start; gap: 2px; max-width: 700px; margin: 0 auto 14px; padding: 6px 4px 6px 10px;
+  font: var(--st-note) var(--font-sans); color: var(--text); background: var(--surface-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); }
+.reading-step-open { flex: 1; min-width: 0; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.5; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.reading-step-open:hover { color: var(--accent-ink); }
+.reading-step-dismiss { flex: none; width: 24px; height: 24px; color: var(--text-muted); }
+@container (min-width: 1140px) {
+  .reading-step { position: absolute; top: 0; inset-inline-start: calc(50% + 366px); width: 200px; margin: 0; }
+}

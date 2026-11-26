@@ -11,6 +11,8 @@
  *           widgets: the view keeps each widget's param values (fitted to its declaration, saved per place), runtime failures (keyed by block id and html generation, so a patched html starts clean; 「请 AI 修正」 sends widgetFix with the block's ids) and questions; a widget question opens AskWindow
  *           under the widget, anchored to its live box, its exchange is every question on that widget and its quote is rebuilt from the current values when sent;
  *           AskWindow: the quote (two lines), the exchange so far (the person's words and the streamed reply, rendered by components/Markdown as Block.tsx does), a one-line growing input, send, and, once a question was asked, 「把我的话记成沉淀」 (only the person's words)
+ *           the half-step (2026-11-26): its block wrapped in PinnedBlock with StepNote; the words open AskWindow under the block (onAct first), × calls onDismissStep; `land` scrolls once to a block or the top and reports onLanded;
+ *           a scroll that rests 1s stores the block at the viewport's top as the topic's place (reading-anchor)
  * [POS]: the living reading stage. It sends nothing itself: the host posts visible user messages through the conversation's own path (for both AskWindow questions and widget __widgetSendMessage actions), and replies come from the
  *        shared conversation subscription; nothing here is a second channel
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -24,7 +26,9 @@ import { useT } from '../../i18n/index.ts'
 import { MODEL_TEXT } from '../../i18n/locales/model.ts'
 import type { Identity, ReadingParagraph, ReadingSection, ReadingTextBlock, ReadingWidgetBlock, TopicMaterial, WidgetParam } from '../data/client.ts'
 import { DeskObject } from './objects/DeskObject'
-import { placeFootprints, prose, readingAsks, sectionLabel, squash, wholeMath, type Ask, type ParagraphFootprints, type Prose } from './reading-ask.ts'
+import { placeFootprints, prose, readingAsks, sectionLabel, squash, stepQuote, stepUnknownOf, wholeMath, type Ask, type ParagraphFootprints, type Prose } from './reading-ask.ts'
+import { landingBlock, savePlace, type Landing } from './reading-anchor.ts'
+import { PinnedBlock, StepNote } from './ReadingStepNote'
 import { marked, Rich } from './ProseText'
 import type { ReadingState } from './useReading.ts'
 import { widgetGeneration } from '../../components/widget/generation'
@@ -34,6 +38,8 @@ import type { SpriteBox } from './Sprite'
 import './reading.css'
 
 const WIDGET_SLOTS = 3
+/** A place is written once the scroll has rested this long (H6) */
+const PLACE_REST = 1000
 
 /** What the window is about: one quote in one paragraph, anchored to the selection's box inside the column. */
 export interface AskTarget {
@@ -46,6 +52,8 @@ export interface AskTarget {
   identity: Identity | null
   /** Set when the question is about a widget: its exchange is every question on that widget, and the quote is rebuilt from its values when sent */
   widget?: { title: string; key: string; params?: WidgetParam[]; stage: HTMLElement }
+  /** Set when the question is about the reading's half-step: its quote is stepQuote's two lines and its exchange is every question on that unknown */
+  step?: true
 }
 
 const WINDOW_WIDTH = 360, GAP = 8
@@ -59,6 +67,11 @@ function spritePadding(view: DOMRect, figure: SpriteBox | null): { start: number
   return (figure.left + figure.right) / 2 >= (view.left + view.right) / 2
     ? { start: 0, end: Math.min(room, Math.ceil(view.right - figure.left + SPRITE_AIR)) }
     : { start: Math.min(room, Math.ceil(figure.right - view.left + SPRITE_AIR)), end: 0 }
+}
+
+/** The element that starts a block in the view: a prose paragraph or a visual block's figure */
+function blockElement(scroller: HTMLElement, blockId: string): HTMLElement | null {
+  return scroller.querySelector<HTMLElement>(`[data-block="${CSS.escape(blockId)}"]`)
 }
 
 function elementOf(node: Node | null): Element | null {
@@ -249,7 +262,7 @@ function VisualBlock({ block, stage, onActivate, onOpenSource }: {
       ? <div className="reading-diagram"><MermaidBlock chart={block.mermaid} /></div>
       : stage
         ?? <div className="reading-widget-idle"><span>{block.title || S.widgetIdle}</span><Button variant="secondary" size="sm" onClick={() => onActivate(block.id)}>{S.widgetRun}</Button></div>
-  return <figure className={`reading-block reading-block-${block.kind}`} data-block-id={block.id}>
+  return <figure className={`reading-block reading-block-${block.kind}`} data-block-id={block.id} data-block={block.id}>
     {block.kind !== 'widget' && block.title && <h3 className="reading-block-title"><Rich text={block.title} /></h3>}
     {body}
     {block.caption && <figcaption className="reading-block-caption"><Rich text={block.caption} /></figcaption>}
@@ -259,7 +272,7 @@ function VisualBlock({ block, stage, onActivate, onOpenSource }: {
   </figure>
 }
 
-export function ReadingView({ state, requested, startItem, asks, busyFor, onSend, onWidgetSend, onKeep, onOpenSource, sprite, chatShown = false, onReveal }: {
+export function ReadingView({ state, requested, startItem, asks, busyFor, onSend, onWidgetSend, onKeep, onOpenSource, sprite, chatShown = false, onReveal, land = null, onLanded, onDismissStep, onAct }: {
   state: ReadingState
   /** A write was asked for the shown material and no section has landed yet */
   requested: boolean
@@ -277,6 +290,13 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
   sprite: SpriteBox | null
   chatShown?: boolean
   onReveal?: (ask: Ask) => void
+  /** Where opening the app or the topic lands (H6), applied once when that reading is shown, then cleared through onLanded */
+  land?: Landing | null
+  onLanded?: () => void
+  /** The person's × on the half-step */
+  onDismissStep?: (itemId: string) => void
+  /** The person's own move here (H7's first action): opening the half-step, a widget control */
+  onAct?: () => void
 }) {
   const { studio: { reading: S } } = useT()
   const column = useRef<HTMLDivElement>(null)
@@ -306,6 +326,29 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
   useEffect(() => { if (chatShown && answering.current) setTarget(null) }, [chatShown])
   const reading = state.reading
   useEffect(() => { setTarget(null); setExtraWidgets([]); setExpanded(null); savedScroll.current = null; setWidgetError(''); setFailures({}) }, [state.itemId])
+  // ---- H6: land once on the given block (its top when gone), then remember the block at the viewport's top each time the scroll rests ----
+  useEffect(() => {
+    if (!land || !reading || !scroller || reading.itemId !== land.itemId) return
+    const blockId = landingBlock(land, reading)
+    requestAnimationFrame(() => {
+      const element = blockId ? blockElement(scroller, blockId) : null
+      if (element) element.scrollIntoView({ block: 'start' })
+      else scroller.scrollTop = 0
+    })
+    onLanded?.()
+  }, [land, reading, scroller, onLanded])
+  useEffect(() => {
+    if (!scroller || !reading) return
+    let timer: number | undefined
+    const rest = () => {
+      const top = scroller.getBoundingClientRect().top
+      const first = [...scroller.querySelectorAll<HTMLElement>('[data-block]')].find(element => element.getBoundingClientRect().bottom > top + 1)
+      if (first) savePlace(reading.topicId, { itemId: reading.itemId, blockId: first.dataset.block!, at: new Date().toISOString() })
+    }
+    const onScroll = () => { clearTimeout(timer); timer = window.setTimeout(rest, PLACE_REST) }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => { clearTimeout(timer); scroller.removeEventListener('scroll', onScroll) }
+  }, [scroller, reading?.topicId, reading?.itemId])
   const restoreScroll = useCallback(() => {
     const top = savedScroll.current
     savedScroll.current = null
@@ -380,6 +423,7 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
     return paramValues[key] ? fitValues(params, paramValues[key]) : loadValues(key, params)
   }
   function setValue(key: string, params: WidgetParam[], name: string, value: ParamValue) {
+    onAct?.()
     const next = fitValues(params, { ...valuesFor(key, params), [name]: value })
     setParamValues(previous => ({ ...previous, [key]: next }))
     saveValues(key, next)
@@ -400,6 +444,17 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
       else setFailures(({ [failureKey]: _, ...rest }) => rest)
     })
   }
+  function openStep(block: HTMLElement) {
+    const step = reading?.step, section = step && sectionOf(step.blockId)
+    if (!step || !section || !reading) return
+    const unknown = squash(step.unknown), last = mine.filter(ask => stepUnknownOf(ask.quote) === unknown).at(-1)
+    const rects = [...block.children].filter(child => !child.classList.contains('reading-step')).map(child => child.getBoundingClientRect())
+    const host = column.current!.getBoundingClientRect()
+    const top = Math.min(...rects.map(rect => rect.top)), bottom = Math.max(...rects.map(rect => rect.bottom)), left = Math.min(...rects.map(rect => rect.left))
+    setTarget({ quote: stepQuote(step, reading), section: sectionLabel(section), paragraphId: step.blockId, box: { top: top - host.top, bottom: bottom - host.top, left: left - host.left }, identity: last?.identity ?? null, step: true })
+    onAct?.()
+    if (chatShown && last) onReveal?.(last)
+  }
   function onFootprint(quote: string, element: HTMLElement) {
     const paragraphId = element.closest('[data-paragraph]')!.getAttribute('data-paragraph')!
     const section = sectionOf(paragraphId)
@@ -410,7 +465,13 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
   }
 
   if (!reading) return <ReadingStart item={startItem} requested={requested} error={state.error} />
-  const exchange = !target ? [] : target.widget ? widgetAsks(target.widget.title, target.section) : mine.filter(ask => ask.quote === target.quote)
+  const exchange = !target ? [] : target.widget ? widgetAsks(target.widget.title, target.section)
+    : target.step ? mine.filter(ask => stepUnknownOf(ask.quote) === stepUnknownOf(squash(target.quote)))
+    : mine.filter(ask => ask.quote === target.quote)
+  const step = reading.step
+  const pin = (id: string, node: ReactNode) => step?.blockId === id
+    ? <PinnedBlock key={id} note={<StepNote step={step} onOpen={openStep} onDismiss={() => { if (target?.step) close(); onDismissStep?.(reading.itemId) }} />}>{node}</PinnedBlock>
+    : node
   const conversation = target ? exchange.at(-1)?.identity ?? target.identity : null
   answering.current = !chatShown && exchange.length > 0
   return <div ref={setScroller} className="reading-scroll" style={{ paddingInlineStart: pad.start, paddingInlineEnd: pad.end }}>
@@ -434,17 +495,17 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
                 onAsk={element => openWidgetAsk(block, section, key, element, false)} onFootprint={element => openWidgetAsk(block, section, key, element, true)}
                 onRuntimeError={message => setFailures(previous => ({ ...previous, [failureKey]: message }))} onFix={() => fixWidget(block, section, failureKey)} />
             } else if (paragraph.kind === 'widget') ordinal++
-            return <VisualBlock key={paragraph.id} block={paragraph} stage={stage} onActivate={activateWidget} onOpenSource={page => onOpenSource(reading.itemId, page)} />
+            return pin(paragraph.id, <VisualBlock key={paragraph.id} block={paragraph} stage={stage} onActivate={activateWidget} onOpenSource={page => onOpenSource(reading.itemId, page)} />)
           }
           const chip = <SourceChip paragraph={paragraph} onOpen={page => onOpenSource(reading.itemId, page)} />
           const shown = prose(paragraph.text)
           const text = <ParagraphText id={paragraph.id} shown={shown} footprints={footprints.get(paragraph.id)} onFootprint={onFootprint} />
-          if (paragraph.source.kind === 'inference') return <p key={paragraph.id} className="reading-para is-inference">{text}{' '}{chip}</p>
+          if (paragraph.source.kind === 'inference') return pin(paragraph.id, <p key={paragraph.id} className="reading-para is-inference" data-block={paragraph.id}>{text}{' '}{chip}</p>)
           // The quote stands under its paragraph, in the paper's own words, so a sentence that leads into it ("…the key line:") points at something the reader can see
-          return <Fragment key={paragraph.id}>
-            <p className="reading-para">{text}</p>
+          return pin(paragraph.id, <Fragment key={paragraph.id}>
+            <p className="reading-para" data-block={paragraph.id}>{text}</p>
             <blockquote className="reading-quote">{paragraph.source.quote}{' '}{chip}</blockquote>
-          </Fragment>
+          </Fragment>)
         })}
       </section> })}
       {requested && <p className="reading-more" role="status">{S.more}</p>}

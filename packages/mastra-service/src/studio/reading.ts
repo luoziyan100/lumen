@@ -1,7 +1,7 @@
 /**
  * [INPUT]: studio/db's connection and transaction, the R15 refusal, studio/types's ReadingParagraph union, studio/widget-check's param shape, param caps and html self-check
  * [OUTPUT]: ReadingStore (write = append or replace one section; insert = add one prose/table/diagram/widget block into an existing section after a given block or at the end;
- *           patch = edit one block in place: ordered exact-once old→new edits on its text/mermaid/html, title/caption replaced ('' deletes), widget params replaced ([] deletes), source untouched; view; list, newest first),
+ *           patch = edit one block in place: ordered exact-once old→new edits on its text/mermaid/html, title/caption replaced ('' deletes), widget params replaced ([] deletes), source untouched; view (with the undismissed half-step of reading-step.ts); list, newest first, each with the time of its undismissed half-step),
  *           READING_LIMITS, readingBlockInput, readingInput, readingInsertInput, readingPatchInput, blockNotFound, normalizeQuote / quoteFound
  * [POS]: the only writer of readings. The AI reaches it through reading_write / reading_insert / reading_patch after the tool has checked every paper quote against the material's text;
  *        a patched block is rebuilt as a write input and passes the same normalizeBlock rules, keeping its id so title-keyed widget values survive;
@@ -14,6 +14,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { z } from 'zod'
 import { transaction } from './db.ts'
 import { notReferenced, StudioError } from './errors.ts'
+import { stepOf } from './reading-step.ts'
 import type { Reading, ReadingParagraph, ReadingSection, ReadingSource, ReadingSummary } from './types.ts'
 import { checkWidgetHtml, normalizeParams, widgetParamInput } from './widget-check.ts'
 
@@ -293,13 +294,14 @@ export class ReadingStore {
     const row = this.db.prepare(`SELECT r.*, i.title AS item_title FROM readings r JOIN library_items i ON i.id = r.item_id WHERE r.topic_id = ? AND r.item_id = ?`).get(topicId, itemId)
     if (!row) return null
     const sections = this.db.prepare('SELECT * FROM reading_sections WHERE reading_id = ? ORDER BY ord').all(String(row.id)).map(section)
-    return { id: String(row.id), topicId, itemId, itemTitle: String(row.item_title), sections, createdAt: String(row.created_at), updatedAt: String(row.updated_at) }
+    return { id: String(row.id), topicId, itemId, itemTitle: String(row.item_title), sections, step: stepOf(this.db, String(row.id)), createdAt: String(row.created_at), updatedAt: String(row.updated_at) }
   }
 
   /** Newest first: the reading view falls back to the first one when no material is picked. */
   list(topicId: string): ReadingSummary[] {
-    return this.db.prepare(`SELECT r.item_id, i.title, r.updated_at, (SELECT COUNT(*) FROM reading_sections s WHERE s.reading_id = r.id) AS sections
+    return this.db.prepare(`SELECT r.item_id, i.title, r.updated_at, (SELECT COUNT(*) FROM reading_sections s WHERE s.reading_id = r.id) AS sections,
+      (SELECT st.created_at FROM reading_steps st WHERE st.reading_id = r.id AND st.dismissed_at IS NULL) AS step_at
       FROM readings r JOIN library_items i ON i.id = r.item_id WHERE r.topic_id = ? ORDER BY r.updated_at DESC, r.item_id`).all(topicId)
-      .map(row => ({ itemId: String(row.item_id), title: String(row.title), sections: Number(row.sections), updatedAt: String(row.updated_at) }))
+      .map(row => ({ itemId: String(row.item_id), title: String(row.title), sections: Number(row.sections), updatedAt: String(row.updated_at), stepAt: row.step_at === null ? null : String(row.step_at) }))
   }
 }

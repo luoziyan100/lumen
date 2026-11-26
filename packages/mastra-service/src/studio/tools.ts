@@ -1,7 +1,7 @@
 /**
  * [INPUT]: the studio stores, the trusted topic resolver, research/pdf's per-page extraction, research/arxiv's link detection, the research network (arXiv intake), ingestion's DOCX text extraction
  * [OUTPUT]: createMaterialAccess (opens only originals this topic references; pages = the PDF page cache; text = a non-PDF material's plain text; intake into the library, arXiv sources always as PDF with metadata),
- *           createMaterialTools: list_materials/read_material
+ *           createMaterialTools: list_materials/read_material; FIRST_SECTION_NOTE / firstSectionNote (B1: a PDF with no reading section in this topic gets one sentence on read_material's whole-text reads and on intake, never on page reads)
  * [POS]: the model's only way into the library; the topic always derives from the session identity and never from parameters. The reference list is the boundary (R15),
  *        and reading advances this topic's progress. reading-tools checks quotes against the same page cache and text, so a quote is checked against exactly what the model read
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -22,6 +22,16 @@ export type TopicResolver = (context: { requestContext?: ToolExecutionContext['r
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const TEXT = /^(text\/|application\/(json|xml|x-yaml|yaml|csv))/
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/
+const PDF = 'application/pdf'
+
+/** B1: said at the moment the model decides how much to read before writing; the persona's 「第一节要快」 stays as it is, so the tool's shape is the only change */
+export const FIRST_SECTION_NOTE = '这份材料在本主题还没有解读。要写解读，读到摘要和引言（约前 2 页）就先用 reading_write 落第 1 节，后面边读边写'
+
+/** The note applies to a PDF whose reading in this topic is missing or has no section yet */
+export function firstSectionNote(studio: Studio, topicId: string, item: LibraryItem): string | undefined {
+  if (item.mediaType !== PDF) return undefined
+  return studio.readings.view(topicId, item.id)?.sections.length ? undefined : FIRST_SECTION_NOTE
+}
 
 export function createMaterialAccess(studio: Studio, topicOf: TopicResolver, http: ResearchHttp) {
   // ---- The same PDF is read page by page again and again: cache the extraction by content hash, keep at most 8 ----
@@ -62,7 +72,8 @@ export function createMaterialAccess(studio: Studio, topicOf: TopicResolver, htt
       ? await studio.library.addArxiv(paper, http, 'ai', context?.abortSignal, pdfBytes)
       : await studio.library.add({ ...input, addedBy: 'ai' })
     studio.topics.reference(topicId, item.id)
-    return { itemId: item.id, title: item.title, created }
+    const note = firstSectionNote(studio, topicId, item)
+    return { itemId: item.id, title: item.title, created, ...(note ? { note } : {}) }
   }
 
   return { open, pages, text, intake }
@@ -81,7 +92,7 @@ export function createMaterialTools(access: ReturnType<typeof createMaterialAcce
       execute: async ({ itemId, page, offset, limit }, context) => {
         const { topicId, item, bytes } = await access.open(context, itemId)
         const base = { itemId: item.id, title: item.title, kind: item.kind }
-        if (item.mediaType === 'application/pdf') {
+        if (item.mediaType === PDF) {
           const all = await access.pages(item, bytes, context?.abortSignal)
           if (page !== undefined) {
             if (page > all.length) throw new StudioError(`这份 PDF 只有 ${all.length} 页`, 400, 'material.pdf_pages', { pages: all.length })
@@ -89,9 +100,9 @@ export function createMaterialTools(access: ReturnType<typeof createMaterialAcce
             const text = pdfText([all[page - 1]!], page)
             return { ...base, page, totalPages: all.length, content: text.slice(offset, offset + limit), totalChars: text.length, offset, truncated: offset + limit < text.length, empty: !text.trim() }
           }
-          const text = pdfText(all)
+          const text = pdfText(all), note = firstSectionNote(studio, topicId, item)
           studio.topics.setProgress(topicId, item.id, text.length ? Math.min(text.length, offset + limit) / text.length : 1)
-          return { ...base, totalPages: all.length, content: text.slice(offset, offset + limit), totalChars: text.length, offset, truncated: offset + limit < text.length, empty: !text.trim() }
+          return { ...base, totalPages: all.length, content: text.slice(offset, offset + limit), totalChars: text.length, offset, truncated: offset + limit < text.length, empty: !text.trim(), ...(note ? { note } : {}) }
         }
         const text = await access.text(item, bytes, context?.abortSignal)
         studio.topics.setProgress(topicId, item.id, text.length ? Math.min(text.length, offset + limit) / text.length : 1)

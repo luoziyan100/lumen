@@ -1,7 +1,7 @@
 /**
  * [INPUT]: Hono, zod, the studio stores (sediment included), the research network, the native running/waiting projection and the idle guard archiving waits on
- * [OUTPUT]: studioRoutes: topics; readings (the topic's list and one material's reading, ETag-tagged, read-only); sheets (ETag-tagged; the list carries the user's selection and the running turn's target; storing the selection; the ＋ sheet becomes the selection; the user deletes one, R17); the canvas (the scene by ETag, the user's save, the app's commit of an AI op, restore/dismiss of AI erasures, the viewport, image files, the latest glance, which sheet holds an element); sediment entries create/list/edit/delete with offer confirm/dismiss (R13: user HTTP only) and per-sheet invites; the library upload/link routes (arXiv links fetch the PDF), originals and their on-disk location (for the native "open in system" check); topic references
- * [POS]: the product routes behind auth; the user draws through the canvas routes, the AI only through board tools (R4) — an op commit only carries what the app laid out for that op, and the store re-checks the AI's rules; and no reading-write route — readings only through reading_write; sheet deletion lives only here, the AI has no such tool (R17); so does sediment entry text (S2)
+ * [OUTPUT]: studioRoutes: topics; readings (the topic's list and one material's reading with its half-step, ETag-tagged; the user's only write is dismissing the half-step); usage (H7: open / first_action rows); sheets (ETag-tagged; the list carries the user's selection and the running turn's target; storing the selection; the ＋ sheet becomes the selection; the user deletes one, R17); the canvas (the scene by ETag, the user's save, the app's commit of an AI op, restore/dismiss of AI erasures, the viewport, image files, the latest glance, which sheet holds an element); sediment entries create/list/edit/delete with offer confirm/dismiss (R13: user HTTP only) and per-sheet invites; the library upload/link routes (arXiv links fetch the PDF), originals and their on-disk location (for the native "open in system" check); topic references
+ * [POS]: the product routes behind auth; the user draws through the canvas routes, the AI only through board tools (R4) — an op commit only carries what the app laid out for that op, and the store re-checks the AI's rules; and no reading-write route — readings and half-steps only through the AI's tools, the user only dismisses a half-step; sheet deletion lives only here, the AI has no such tool (R17); so does sediment entry text (S2)
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { createHash } from 'node:crypto'
@@ -12,6 +12,7 @@ import { StudioError } from './errors.ts'
 import { errorBody } from '../http/error-codes.ts'
 import type { Studio } from './studio.ts'
 import type { Topic } from './types.ts'
+import { USAGE_KINDS } from './usage.ts'
 
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
 const title = z.string().trim().min(1).max(200)
@@ -34,6 +35,7 @@ const glance = z.object({ sceneVersion: z.number().int().min(0), dataURL: z.stri
 const sheetParam = (c: Context) => z.string().min(1).max(128).parse(c.req.param('sheetId'))
 const link = z.object({ url: z.string().url(), topicId: id.optional() }).strict()
 const reference = z.object({ itemId: z.string().min(1).max(128) }).strict()
+const usage = z.object({ kind: z.enum(USAGE_KINDS), topicId: id }).strict()
 const archived = z.enum(['true', 'false', 'all']).default('false').transform(value => value === 'all' ? value : value === 'true')
 
 type Activity = () => Promise<Map<string, { running: boolean; waiting: boolean }>>
@@ -61,7 +63,7 @@ function tagged(c: Context, body: unknown) {
 }
 
 export function studioRoutes(options: { studio: Studio; http: ResearchHttp; activity?: Activity; whileIdle?: WhileIdle }) {
-  const { topics, board, sediment, readings, library } = options.studio
+  const { topics, board, sediment, readings, steps, usage: usageEvents, library } = options.studio
   const app = new Hono()
   app.onError((error, c) => {
     if (error instanceof StudioError) return c.json(errorBody(error.message, error.code, error.params, error.detail), error.status)
@@ -203,6 +205,20 @@ export function studioRoutes(options: { studio: Studio; http: ResearchHttp; acti
     const reading = readings.view(topicId, itemId)
     if (!reading) throw new StudioError('这份材料在这个主题里还没有解读', 404, 'reading.not_found', { itemId })
     return tagged(c, reading)
+  })
+  app.delete('/topics/:topicId/readings/:itemId/step', c => {
+    const topicId = id.parse(c.req.param('topicId')), itemId = z.string().min(1).max(128).parse(c.req.param('itemId'))
+    topics.get(topicId)
+    if (!steps.dismiss(topicId, itemId)) throw new StudioError('这份材料在这个主题里还没有解读', 404, 'reading.not_found', { itemId })
+    return c.body(null, 204)
+  })
+
+  // ---- H7 usage: the app's open and the first action after it, kind and topic only; nothing reads it back over HTTP ----
+  app.post('/usage', async c => {
+    const body = usage.parse(await c.req.json())
+    topics.get(body.topicId)
+    usageEvents.record(body.kind, body.topicId)
+    return c.body(null, 204)
   })
 
   // ---- S14 speech habits: one global table, read-only for the user and deletable line by line; the AI has no tool that writes it ----

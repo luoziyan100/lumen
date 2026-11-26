@@ -2,7 +2,7 @@
  * [INPUT]: Node SQLite, an explicit data root
  * [OUTPUT]: openStudioDb: catalog.sqlite tables for topics/library/references/sheets/blocks/versions, the user's selected sheet (sheet_selection) and each run's write target (run_targets),
  *           the co-drawn canvas (elements, files, pending AI ops, erasures, snapshots, viewports, the latest glance; blocks/sheet_versions are kept but no longer written),
- *           the sediment tables (entries/revisions/evidence links/offers/per-sheet invites), the global speech_habits, the readings/reading_sections pair and the R20 pending_deletions journal — all additive, no legacy column migrations; older libraries get
+ *           the sediment tables (entries/revisions/evidence links/offers/per-sheet invites), the global speech_habits, the readings/reading_sections pair with each reading's half-step (reading_steps: one row per reading, the latest replaces, dismissal stamps dismissed_at and keeps the row, answer_at is JSON {page} or {blockId}), the usage_events measurement rows (kind open/first_action, topic, time; never text) and the R20 pending_deletions journal — all additive, no legacy column migrations; older libraries get
  *           missing columns on demand (only on this service-start path)
  *           schema=false only opens, never creates or adds columns, and refuses an incomplete schema (for data-only tools like backfill); schemaGaps; transaction: a synchronous immediate transaction
  * [POS]: the only place studio tables are created; shares the file with catalog/ reading cursors, never touches Mastra's mastra.sqlite
@@ -98,6 +98,16 @@ CREATE TABLE IF NOT EXISTS reading_sections (
   ord INTEGER NOT NULL, title TEXT NOT NULL, paragraphs TEXT NOT NULL,
   thread_id TEXT, run_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (reading_id, ord)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS reading_steps (
+  reading_id TEXT PRIMARY KEY REFERENCES readings(id) ON DELETE CASCADE,
+  block_id TEXT NOT NULL, unknown TEXT NOT NULL, answer_at TEXT NOT NULL,
+  thread_id TEXT, run_id TEXT, created_at TEXT NOT NULL, dismissed_at TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS usage_events (
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('open','first_action')),
+  topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE CASCADE, at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS usage_events_topic ON usage_events (topic_id, at);
 -- S14 speech habits: one global table, counted only by the user's keep action (kept = deletion left standing, restored = fragment restored); the AI only reads it
 CREATE TABLE IF NOT EXISTS speech_habits (
   fragment TEXT PRIMARY KEY, kept INTEGER NOT NULL DEFAULT 0, restored INTEGER NOT NULL DEFAULT 0, last_seen TEXT NOT NULL

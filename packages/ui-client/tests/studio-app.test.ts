@@ -6,7 +6,7 @@
  *           real board_draw calls reach the canvas (queued ops while the run continues, the app's commit, the AI's elements), the board refreshes only on tool-completion signals (the ETag poll is intercepted),
  *           conversation shows only board cards that hand their element to the canvas, "新对话" disables while the topic runs (R1), material rows show title only (without a link) and open the original in split, the sprite collapses/docks/drags and persists;
  *           chrome: all six views (Reading first and the default) with icon and aria-label, upload in the materials header with no add-link entry, instant filtering/no match/Esc clear, settings alone at bottom-left, the specialists pane toggling/reloading through the real service with writes refused while running
- * [POS]: component-level acceptance for S4; the controllable model proves mechanism only and never stands in for real-model acceptance; no WebKit coverage claimed.
+ * [POS]: component-level acceptance for S4; the controllable model proves mechanism only and never stands in for real-model acceptance; no WebKit coverage claimed. The empty-board easel is awaited before it is asserted, since it mounts after the canvas chunk loads.
  *        The canvas is the stand-in of helpers/canvas-stub.mjs and the service fixture plays the app's layout and commit
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -124,7 +124,8 @@ test('白板外壳：真实 board_draw 画到画布上并靠工具信号刷新�
     assert.ok(!$('.studio-center .studio-head')!.textContent!.includes('负反馈'))
     // ---- U2: no used-count on display (the canvas has no capacity since 2026-11-19, R11) ----
     assert.ok(!$('.studio-board')!.textContent!.includes('已用'))
-    assert.ok($('.board-easel') && !$('.board-empty'), '空白板是画架，没有说明句')
+    await until(() => !!$('.board-easel'), '空白板是画架')
+    assert.ok(!$('.board-empty'), '空白板是画架，没有说明句')
     // ---- G7/U1: a lone sheet shows one numbered tab, never the topic's name; the center never shows the topic name ----
     assert.equal($$('.board-tabs .board-tab').length, 1)
     assert.equal($$('.studio-center *').filter(node => node.children.length === 0 && node.textContent === '负反馈为什么能稳住系统').length, 0)

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: LumenApi's reading list and ETag reading read, each conversation's stored history (read only, no subscription), the open conversation's live questions (selected from the shared subscription by the shell), the refresh signal and the running state
- * [OUTPUT]: useReading: the topic's reading list (keyed by its topic), the reading shown (the picked material, else the newest reading; fetched only once the list has it), whether a write was asked for, errors and refresh;
+ * [OUTPUT]: useReading: the topic's reading list (keyed by its topic, with whether it has been read for this topic yet: `loaded`, which gates landing), the reading shown (the picked material, else the newest reading; fetched only once the list has it), whether a write was asked for, errors and refresh;
  *           useTopicAsks: every question asked from a reading in this topic, rebuilt from conversation messages (the open conversation live, the others from their stored history)
  * [POS]: the Reading view's data. Refresh rides the conversation's reading_write completions plus a 5-second list/ETag fallback only while the topic runs — the board's rule, no new protocol
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -15,6 +15,8 @@ export interface ReadingState {
   /** The material whose reading is shown (null: none picked and no reading yet) */
   itemId: string | null
   reading: Reading | null
+  /** The list has been read for this topic at least once (an empty list is then a real answer, not a pending one) */
+  loaded: boolean
   error: string
   refresh: () => void
 }
@@ -55,7 +57,7 @@ export function useReading(api: LumenApi, topicId: string | null, picked: string
     return () => { active = false }
   }, [api, topicId, itemId, stamp, signal, tick])
 
-  return { items, itemId, reading: reading?.itemId === itemId ? reading : null, error, refresh: () => setTick(value => value + 1) }
+  return { items, itemId, reading: reading?.itemId === itemId ? reading : null, loaded: list.topicId === topicId && topicId !== null, error, refresh: () => setTick(value => value + 1) }
 }
 
 /** Questions from every conversation of the topic. Closed conversations are read once per change of their last message; the open one comes live from the shared subscription. */

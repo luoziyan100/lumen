@@ -33,7 +33,10 @@ import { Settings } from '../views/Settings'
 import { Board } from './Board'
 import { Materials, useMaterials } from './Materials'
 import { ReadingView, type AskTarget } from './Reading'
-import { answered, askText, askWidgetText, asksOf, latestReadingWrite, readingSignal, sameAsks, sendErrorText, type Ask } from './reading-ask'
+import { answered, askStepText, askText, askWidgetText, asksOf, latestReadingWrite, readingSignal, sameAsks, sendErrorText, type Ask } from './reading-ask'
+import { landing, loadPlace, type Landing } from './reading-anchor'
+import { useUsage } from './usage'
+import { messageRole } from '../data/feed.ts'
 import { useReading, useTopicAsks } from './useReading'
 import { Sprite, useSessions, type SpriteBox } from './Sprite'
 import { Takeaways } from './Takeaways'
@@ -85,6 +88,14 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const readings = useReading(api, topic?.id ?? null, readingItem, `${written}|${revision}`, live)
   const asks = useTopicAsks(api, topic?.id ?? null, sessions, identity, liveAsks)
   const running = live || isRunning
+  // ---- H7: open once per foreground session; the person's first move after it, wherever it happens ----
+  const usage = useUsage(api, topic?.id ?? null)
+  useEffect(() => { api.userEdit = usage.act; return () => { api.userEdit = null } }, [api, usage.act])
+  const lastSent = useFeedSelect(feed, view => { const sent = view.messages.filter(message => messageRole(message) === 'user').at(-1); return sent ? +new Date(sent.createdAt) : 0 })
+  useEffect(() => { if (lastSent > usage.openedAt()) usage.act() }, [lastSent, usage])
+  // ---- H6: once per app open or topic switch, land on the newer of the half-step and the last place; a run's auto-focus that already moved the view wins ----
+  const landFor = useRef<string | null>(null), followed = useRef(false)
+  const [land, setLand] = useState<Landing | null>(null)
   // ---- Auto-focus the Reading stage when the AI lands a new reading_write / reading_insert / reading_patch in the live conversation's current turn ----
   // History loads after the switch, so only the current turn counts: a write before the person's latest message never pulls the view away
   const seenWrite = useRef<{ taskId: string | null; callId: string }>({ taskId: null, callId: '' })
@@ -93,11 +104,12 @@ export function StudioApp({ connection }: { connection: Connection }) {
     const callId = latestWrite?.callId ?? ''
     if (seenWrite.current.taskId !== taskId) {
       seenWrite.current = { taskId, callId }
-      if (latestWrite && running) { setReadingItem(latestWrite.itemId); setView('reading') }
+      if (latestWrite && running) { followed.current = true; setLand(null); setReadingItem(latestWrite.itemId); setView('reading') }
       return
     }
     if (latestWrite && callId !== seenWrite.current.callId) {
       seenWrite.current.callId = callId
+      followed.current = true; setLand(null)
       setReadingItem(latestWrite.itemId)
       setView('reading')
     }
@@ -127,7 +139,14 @@ export function StudioApp({ connection }: { connection: Connection }) {
     setTopicId(topics[0]!.id)
   }, [topics, topic, topicId])
   useEffect(() => { try { if (topicId) localStorage.setItem(TOPIC_KEY, topicId) } catch { /* without storage the pick lasts this run only */ } }, [topicId])
-  useEffect(() => { setIdentity(null); setReading(null); setFull(false); setFocus(null); setSignal({ drawing: null, done: '' }); setReadingItem(null); setRequested(null) }, [topicId])
+  useEffect(() => { setIdentity(null); setReading(null); setFull(false); setFocus(null); setSignal({ drawing: null, done: '' }); setReadingItem(null); setRequested(null); landFor.current = topicId; followed.current = false; setLand(null) }, [topicId])
+  useEffect(() => {
+    if (!topic || landFor.current !== topic.id || !readings.loaded) return
+    landFor.current = null
+    const next = landing(loadPlace(topic.id), readings.items, followed.current || (running && !!latestWrite))
+    if (next) { setReadingItem(next.itemId); setView('reading'); setLand(next) }
+  }, [topic?.id, readings.loaded, readings.items])
+  const landed = useCallback(() => setLand(null), [])
   // ---- Busy topic with no open conversation: jump straight into the running/waiting one (R1: no new conversation alongside) ----
   useEffect(() => {
     if (identity || !topic || !(topic.running || topic.waiting)) return
@@ -206,9 +225,16 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const opened = reading?.target.scope === 'library' ? reading.target.path : null
   const startItem = materials.items.find(item => item.id === (readingItem ?? opened)) ?? (materials.items.length === 1 ? materials.items[0]! : null)
   async function askReading(target: AskTarget, words: string) {
-    const failure = await say(target.identity, target.widget ? askWidgetText(target.quote, target.section, readings.reading?.itemTitle ?? '', words) : askText(target.quote, target.section, readings.reading?.itemTitle ?? '', words, target.paragraphId))
+    usage.act()
+    const item = readings.reading?.itemTitle ?? ''
+    const failure = await say(target.identity, target.widget ? askWidgetText(target.quote, target.section, item, words)
+      : target.step ? askStepText(target.quote, target.section, item, words, target.paragraphId) : askText(target.quote, target.section, item, words, target.paragraphId))
     if (!failure && chatShown) setReveal({ messageId: null, nonce: Date.now() })
     return failure
+  }
+  function dismissStep(itemId: string) {
+    if (!topic) return
+    void api.dismissStep(topic.id, itemId).then(readings.refresh, () => readings.refresh())
   }
   function revealAsk(ask: Ask) {
     if (ask.identity.taskId !== identity?.taskId) setIdentity(ask.identity)
@@ -241,7 +267,8 @@ export function StudioApp({ connection }: { connection: Connection }) {
           {!topic ? <div className="studio-later studio-pick"><p>{S.pickTopic}</p></div>
             : view === 'reading' ? <ReadingView state={readings} requested={!!requested && requested === readings.itemId} asks={asks} busyFor={busyFor}
               startItem={startItem}
-              onSend={askReading} onWidgetSend={text => say(null, text)} onKeep={keepWords} onOpenSource={openSource} sprite={figure} chatShown={chatShown} onReveal={revealAsk} />
+              onSend={askReading} onWidgetSend={text => say(null, text)} onKeep={keepWords} onOpenSource={openSource} sprite={figure} chatShown={chatShown} onReveal={revealAsk}
+              land={land} onLanded={landed} onDismissStep={dismissStep} onAct={usage.act} />
             : view === 'board' ? <Board api={api} board={board} drawing={signal.drawing} focus={focus} sediment={sediment} invite={invite} />
             : view === 'settled' ? <Takeaways sediment={sediment} onJump={(elementId, sheetId) => { setView('board'); board.select(sheetId); setFocus({ elementId, nonce: Date.now() }) }} />
             // A view not open yet is its object alone, centred; 「还没开放」 is the container's name for screen readers, never visible text
