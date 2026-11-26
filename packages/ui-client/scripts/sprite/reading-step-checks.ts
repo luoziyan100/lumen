@@ -3,7 +3,7 @@
  * [OUTPUT]: STEP_TOPIC / seedStepTopic (a topic with a five-page PDF and no reading yet), stepModel (the fixture model's turn for that PDF: four reading_write sections, then one reading_step on section 2 with its answer on page 3),
  *           stepChecks (one pass of the half-step task's browser acceptance: the slip beside its block, under it in a narrow view and in the margin outside the 700px measure with both panes folded in an 1800px window (the sprite's padding leaves too little room at 1440),
  *           a screenshot of each; no words on it but the half-step's; slip and × hit-tested; a click opens AskWindow under the block quoting the two program lines and the sent message parses back to the words only;
- *           × hides it and a reload keeps it hidden; a rested scroll away from the top lands on the same section after a reload, and a newer half-step on section 1 lands there instead; one open and one first_action, in order, around a selection question)
+ *           × hides it and a reload keeps it hidden; a rested scroll to section 3 lands there after a reload (the last section carries five extra blocks so section 3 can reach the top), and a newer half-step on section 1 lands there instead; one open and one first_action, in order, around a selection question)
  *           Its reloads raise `reloading.on`; only then does the main script excuse WebKit's "due to access control checks" page error, which is a poll fetch cut off by the reload
  * [POS]: the half-step suite kept out of the main script so ui-assert-reading.mts stays under 800 lines; it owns its own topic, so the earlier passes' readings and footprints are untouched
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -28,7 +28,8 @@ export async function seedStepTopic(studio: any) {
   stepItem.id = added.item.id
 }
 
-const paragraphs = (n: number) => [
+const paragraphs = (n: number) => n < TITLES.length ? opening(n) : [...opening(n), ...[4, 5, 6, 7, 8].map(k => ({ text: `第 ${n} 节第 ${k} 段是推断：这一段只为让最后一节足够长，第 3 节才能滚到视图顶端。`, source: { kind: 'inference' } }))]
+const opening = (n: number) => [
   { text: `第 ${n} 节第一段：原文第 ${n} 页说第 ${n} 层把预测误差往上送，同时接收上一层的预测。`, source: { kind: 'paper', page: n, quote: page(n)[1] } },
   { text: `第 ${n} 节第二段是推断：如果反馈断了，这一层就只剩往上送的误差，没有东西去解释它。`, source: { kind: 'inference' } },
   { text: `第 ${n} 节第三段：这一页的标题就是「${page(n)[0]}」，后面几节都从这里接着走。`, source: { kind: 'paper', page: n, quote: page(n)[0] } },
@@ -135,7 +136,7 @@ export async function stepChecks(x: any) {
   await p.waitForTimeout(600)
   check(`${tag} 点 × 后纸条消失，刷新也不再出现`, !(await p.$('.reading-step')) && studio.steps.of('hs', stepItem.id) === null)
 
-  // ---- Landing: a rested scroll lands back on the same section; a newer half-step on section 1 lands there instead ----
+  // ---- Landing: a rested scroll to section 3 lands there; a newer half-step on section 1 lands there instead ----
   const topBlock = () => p.evaluate(() => {
     const top = document.querySelector('.reading-scroll')!.getBoundingClientRect().top
     const first = [...document.querySelectorAll<HTMLElement>('[data-block]')].find(element => element.getBoundingClientRect().bottom > top + 1)
@@ -145,15 +146,17 @@ export async function stepChecks(x: any) {
   await p.evaluate(() => document.querySelectorAll<HTMLElement>('.reading-section')[2]!.querySelector<HTMLElement>('[data-block]')!.scrollIntoView({ block: 'start' }))
   await p.waitForTimeout(1300)
   const rested = await topBlock()
+  check(`${tag} 滚到第 3 节停 1 秒：视图顶端是第 3 节`, rested === sections[2], `${rested} vs ${sections[2]}`)
   const mark = Number(db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM usage_events').get().n)
   await reload()
   await p.waitForFunction(() => document.querySelectorAll('.reading-section').length === 4, null, { timeout: 15000 })
   await p.waitForTimeout(800)
   const landed = await topBlock()
-  check(`${tag} 滚离开头停 1 秒后刷新：落回停下时视图顶端的那一节`, rested !== sections[0] && landed === rested, `${landed} vs ${rested}`)
+  check(`${tag} 滚到第 3 节停 1 秒后刷新：落在第 3 节`, landed === sections[2], `${landed} vs ${sections[2]}`)
 
   // ---- The same open: one selection question gives one open and one first_action, in that order ----
-  await p.locator('.reading-section').nth(2).locator('[data-paragraph]').first().scrollIntoViewIfNeeded()
+  await p.evaluate(() => document.querySelectorAll('.reading-section')[2]!.querySelector('[data-paragraph]')!.scrollIntoView({ block: 'center' }))
+  await p.waitForTimeout(300)
   const index = await p.evaluate(section => [...document.querySelectorAll('[data-paragraph]')].indexOf(document.querySelector(`[data-section="${section}"] [data-paragraph]`)!), sections[2])
   await dragSelect(p, index, 2, 12)
   await p.waitForSelector('.reading-ask[data-placed="true"]')
