@@ -68,7 +68,6 @@ test('reading_step: writes, replaces, refuses four ways with the next step and n
     assert.equal(reading.step, null, 'no half-step yet')
     const baseline = topicState(env.service.application.studio, 'p')
 
-    // ---- One write, then a second that replaces it ----
     assert.match(await env.call('reading_step', { itemId: pdf, blockId: first, unknown: '去掉前向连接后，预测误差还会往上传吗？', answerAt: { page: 2 } }), /"replaced":false/)
     assert.equal(env.rows().length, 1)
     assert.match(await env.call('reading_step', { itemId: pdf, blockId: second, unknown: '重复抑制在第几次重复时最弱？', answerAt: { blockId: first } }), /"replaced":true/)
@@ -77,7 +76,6 @@ test('reading_step: writes, replaces, refuses four ways with the next step and n
     assert.equal(kept[0]!.block_id, second)
     assert.deepEqual(JSON.parse(String(kept[0]!.answer_at)), { blockId: first })
 
-    // ---- Four refusals: each names the next step and leaves the table as it was ----
     const refusals: [Record<string, unknown>, RegExp][] = [
       [{ itemId: pdf, blockId: 'p0000000000', unknown: '一个未知', answerAt: { page: 1 } }, /没有 id 为 p0000000000 的块.*reading_view\(\{ itemId \}\)/],
       [{ itemId: pdf, blockId: first, unknown: '一个未知', answerAt: { page: 9 } }, /第 9 页，这份 PDF 只有 2 页.*read_material/],
@@ -89,17 +87,14 @@ test('reading_step: writes, replaces, refuses four ways with the next step and n
       assert.deepEqual(env.rows(), kept, `unchanged after ${JSON.stringify(args)}`)
     }
 
-    // ---- Permission and audience: an edit tool, absent from every specialist role ----
     assert.equal(toolCategory('reading_step'), 'edit')
     assert.ok(env.fixture.requests.some(request => request.tools?.some(tool => tool.function.name === 'reading_step')), 'the main agent sees it')
     for (const role of SPECIALIST_ROLES) assert.ok(!(role.tools as readonly string[]).includes('reading_step'), role.id)
 
-    // ---- topicState: exactly one more line while the half-step stands ----
     const withStep = topicState(env.service.application.studio, 'p')
     const added = withStep.split('\n').filter(line => !baseline.split('\n').includes(line))
     assert.deepEqual(added, [`  你留的半步（钉在块 ${second}，用户还没收起）：「重复抑制在第几次重复时最弱？」`])
 
-    // ---- HTTP: the step rides the reading and its ETag; the user's × dismisses it ----
     let response = await read()
     const etag = response.headers.get('ETag')!
     reading = await response.json()
@@ -116,7 +111,6 @@ test('reading_step: writes, replaces, refuses four ways with the next step and n
     assert.equal(topicState(env.service.application.studio, 'p'), baseline, 'without a half-step topicState is the baseline, byte for byte')
     assert.equal((await env.service.app.request(`/lumen/topics/p/readings/${foreign}/step`, { method: 'DELETE', headers })).status, 404)
 
-    // ---- Cascade: the library item's delete takes its half-step; the topic's delete takes the rest ----
     const other = await env.upload('notes.pdf', new Uint8Array(pagedPdf([['Notes about learning signals in cortex']])), 'p')
     await env.call('reading_write', { itemId: other, title: '笔记', paragraphs: [paper('学习信号。', 1, 'Notes about learning signals in cortex')] })
     const otherBlock = (await (await env.service.app.request(`/lumen/topics/p/readings/${other}`, { headers })).json()).sections[0].paragraphs[0].id

@@ -3,7 +3,8 @@
  * [OUTPUT]: createMaterialAccess (opens only originals this topic references; pages = the PDF page cache; text = a non-PDF material's plain text; intake into the library, arXiv sources always as PDF with metadata),
  *           createMaterialTools: list_materials/read_material; FIRST_SECTION_NOTE / firstSectionNote (B1: a PDF with no reading section in this topic gets one sentence on read_material's whole-text reads and on intake, never on page reads)
  * [POS]: the model's only way into the library; the topic always derives from the session identity and never from parameters. The reference list is the boundary (R15),
- *        and reading advances this topic's progress. reading-tools checks quotes against the same page cache and text, so a quote is checked against exactly what the model read
+ *        and reading advances this topic's progress. reading-tools checks quotes against the same page cache and text, so a quote is checked against exactly what the model read.
+ *        B1 speaks at the moment the model decides how much to read; the persona's 「第一节要快」 is left as it is, so the tool's output is the only change
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { createTool, type ToolExecutionContext } from '@mastra/core/tools'
@@ -24,10 +25,8 @@ const TEXT = /^(text\/|application\/(json|xml|x-yaml|yaml|csv))/
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/
 const PDF = 'application/pdf'
 
-/** B1: said at the moment the model decides how much to read before writing; the persona's 「第一节要快」 stays as it is, so the tool's shape is the only change */
 export const FIRST_SECTION_NOTE = '这份材料在本主题还没有解读。要写解读，读到摘要和引言（约前 2 页）就先用 reading_write 落第 1 节，后面边读边写'
 
-/** The note applies to a PDF whose reading in this topic is missing or has no section yet */
 export function firstSectionNote(studio: Studio, topicId: string, item: LibraryItem): string | undefined {
   if (item.mediaType !== PDF) return undefined
   return studio.readings.view(topicId, item.id)?.sections.length ? undefined : FIRST_SECTION_NOTE

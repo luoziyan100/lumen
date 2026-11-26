@@ -746,7 +746,6 @@ try {
       check(`${tag} 行内按钮变为「打开解读」`, (await page.locator('.material').filter({ hasText: /notes/i }).locator('.material-reading').textContent()) === S.reading.open)
       await page.screenshot({ path: name('live-done') })
     }
-    // ---- The half-step task (2026-11-26): its own topic, every pass ----
     await stepChecks({ page, tag, name, studio, check, visibleAt, dragSelect, userMessages, first: pass === 0, locale, reloading })
     const unexpected = errors.filter(message => !/missingValue/.test(message))
     check(`${tag} 无脚本错误（故意抛错的小实验 missingValue 除外）`, !unexpected.length, unexpected.join('; ').slice(0, 200))

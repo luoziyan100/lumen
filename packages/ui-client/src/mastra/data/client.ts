@@ -60,7 +60,6 @@ export class LumenApi {
   private readonly readChanges = new Map<string, Promise<{ changed: boolean }>>()
   readonly sdk: MastraClient
   readonly connection: Connection
-  /** Called when the person saves strokes on a board (H7's first action); the shell sets it, nothing else reads it */
   userEdit: (() => void) | null = null
   constructor(connection: Connection) {
     const url = new URL(connection.baseUrl)
@@ -193,9 +192,7 @@ export class LumenApi {
     if (!response.ok) throw new Error(serviceErrorText(await response.json().catch(() => null), t().data.requestFailed(response.status)))
     return { reading: await response.json() as Reading, etag: response.headers.get('ETag'), missing: false }
   }
-  /** The person's × on a half-step: the service stamps it dismissed and the next read carries step: null */
   dismissStep(topicId: string, itemId: string) { return this.request<void>(`/lumen/topics/${encodeURIComponent(topicId)}/readings/${encodeURIComponent(itemId)}/step`, 'DELETE') }
-  /** H7: the app's open and the first action after it, kind and topic only; a failure loses one measurement, never the action */
   recordUsage(kind: UsageKind, topicId: string) { return this.request<void>('/lumen/usage', 'POST', { kind, topicId }).catch(() => {}) }
   library() { return this.request<{ items: LibraryItem[] }>('/lumen/library') }
   materials(topicId: string) { return this.request<{ items: TopicMaterial[] }>(`/lumen/topics/${encodeURIComponent(topicId)}/materials`) }

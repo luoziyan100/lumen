@@ -15,7 +15,6 @@ export interface ReadingState {
   /** The material whose reading is shown (null: none picked and no reading yet) */
   itemId: string | null
   reading: Reading | null
-  /** The list has been read for this topic at least once (an empty list is then a real answer, not a pending one) */
   loaded: boolean
   error: string
   refresh: () => void

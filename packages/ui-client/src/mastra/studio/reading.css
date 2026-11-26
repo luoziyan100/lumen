@@ -128,7 +128,6 @@ html[data-justify="true"] .reading-para { text-align: justify; }
 .reading-math .katex { font-size: 1.05em; }
 .reading-math.is-display { display: block; margin: 0.5em 0; overflow-x: auto; overflow-y: hidden; }
 
-/* ---- The half-step slip (H5): beside its block in the margin outside the 700px measure when the view is wide, under the block otherwise; only its words and a × ---- */
 .reading-scroll { container-type: inline-size; }
 .reading-pinned { position: relative; }
 .reading-step { box-sizing: border-box; display: flex; align-items: flex-start; gap: 2px; max-width: 700px; margin: 0 auto 14px; padding: 6px 4px 6px 10px;

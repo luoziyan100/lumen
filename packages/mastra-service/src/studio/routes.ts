@@ -213,7 +213,6 @@ export function studioRoutes(options: { studio: Studio; http: ResearchHttp; acti
     return c.body(null, 204)
   })
 
-  // ---- H7 usage: the app's open and the first action after it, kind and topic only; nothing reads it back over HTTP ----
   app.post('/usage', async c => {
     const body = usage.parse(await c.req.json())
     topics.get(body.topicId)

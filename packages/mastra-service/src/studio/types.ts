@@ -291,25 +291,20 @@ export interface Reading {
   itemId: string
   itemTitle: string
   sections: ReadingSection[]
-  /** The half-step the AI left on this reading (H1); null when there is none or the user dismissed it */
   step: ReadingStep | null
   createdAt: string
   updatedAt: string
 }
 
-/** Where a half-step's answer is: a page of the PDF, or another block of the same reading. */
 export type ReadingStepAnswer = { page: number } | { blockId: string }
 
-/** A half-step: one concrete unknown in the material, pinned to a block, with where its answer is. One per reading, the latest replaces the earlier; only the user dismisses it. */
 export interface ReadingStep {
   blockId: string
-  /** The unknown, ≤160 characters; a question about the material, never about what the user wants */
   unknown: string
   answerAt: ReadingStepAnswer
   createdAt: string
 }
 
-/** One measurement row (H7): when the app opened and when the person first acted after it; local only, no text. */
 export type UsageKind = 'open' | 'first_action'
 
 /** A line of the topic's reading list: enough for the materials pane to say "write" or "open". */
@@ -318,6 +313,5 @@ export interface ReadingSummary {
   title: string
   sections: number
   updatedAt: string
-  /** When the undismissed half-step was left, null when none: the desktop's landing compares it with the last reading place (H6) without fetching every reading */
   stepAt: string | null
 }

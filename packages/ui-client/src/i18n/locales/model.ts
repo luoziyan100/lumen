@@ -17,7 +17,6 @@ export const READING_PLACE = /^— 解读《(.*)》· (.*?)(?:（段 ([\w-]+)）
 const WIDGET_MARK = '— 小实验'
 /** A widget question's quote read back (its lines joined by a space): the widget title */
 export const WIDGET_ASK_TITLE = /^小实验「(.*)」(?: 当前参数：.*)?$/
-/** A half-step question's quote read back (its lines joined by a space): the unknown */
 export const STEP_ASK = /^半步「(.*)」 答案在 .*$/
 
 export const MODEL_TEXT = {
@@ -37,7 +36,6 @@ export const MODEL_TEXT = {
     on: '开',
     off: '关',
   },
-  /** The quote of a question asked from a half-step: the unknown, then where its answer is (a PDF page, or the answer block's title, else its section) */
   stepAsk: {
     unknown: (text: string) => `半步「${text}」`,
     page: (page: number) => `答案在 p.${page}`,

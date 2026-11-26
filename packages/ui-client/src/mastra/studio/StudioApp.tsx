@@ -88,12 +88,10 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const readings = useReading(api, topic?.id ?? null, readingItem, `${written}|${revision}`, live)
   const asks = useTopicAsks(api, topic?.id ?? null, sessions, identity, liveAsks)
   const running = live || isRunning
-  // ---- H7: open once per foreground session; the person's first move after it, wherever it happens ----
   const usage = useUsage(api, topic?.id ?? null)
   useEffect(() => { api.userEdit = usage.act; return () => { api.userEdit = null } }, [api, usage.act])
   const lastSent = useFeedSelect(feed, view => { const sent = view.messages.filter(message => messageRole(message) === 'user').at(-1); return sent ? +new Date(sent.createdAt) : 0 })
   useEffect(() => { if (lastSent > usage.openedAt()) usage.act() }, [lastSent, usage])
-  // ---- H6: once per app open or topic switch, land on the newer of the half-step and the last place; a run's auto-focus that already moved the view wins ----
   const landFor = useRef<string | null>(null), followed = useRef(false)
   const [land, setLand] = useState<Landing | null>(null)
   // ---- Auto-focus the Reading stage when the AI lands a new reading_write / reading_insert / reading_patch in the live conversation's current turn ----

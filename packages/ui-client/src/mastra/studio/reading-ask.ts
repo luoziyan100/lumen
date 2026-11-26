@@ -60,12 +60,10 @@ export function askWidgetText(quote: string, section: string, item: string, word
   return MODEL_TEXT.askReading(quote.split('\n').map(squash).filter(Boolean).join('\n'), section, item, words.trim())
 }
 
-/** A question asked from a half-step: its quote is the two program lines of stepQuote, and it names the pinned block like a sentence question */
 export function askStepText(quote: string, section: string, item: string, words: string, blockId: string) {
   return MODEL_TEXT.askReading(quote.split('\n').map(squash).filter(Boolean).join('\n'), section, item, words.trim(), blockId)
 }
 
-/** The two program lines of a half-step question: the unknown, then where the answer is — a page, else the answer block's title, else that block's section */
 export function stepQuote(step: ReadingStep, reading: Reading): string {
   const head = MODEL_TEXT.stepAsk.unknown(squash(step.unknown))
   if ('page' in step.answerAt) return `${head}\n${MODEL_TEXT.stepAsk.page(step.answerAt.page)}`
@@ -76,7 +74,6 @@ export function stepQuote(step: ReadingStep, reading: Reading): string {
   return `${head}\n${MODEL_TEXT.stepAsk.block(title)}`
 }
 
-/** The unknown of a half-step question (its quote read back, lines joined by a space); null for any other question */
 export function stepUnknownOf(quote: string): string | null {
   return STEP_ASK.exec(quote)?.[1] ?? null
 }
@@ -251,7 +248,7 @@ function record(value: unknown): Record<string, unknown> {
 
 const READING_WRITES = new Set(['reading_write', 'reading_insert', 'reading_patch', 'reading_step'])
 
-/** The ids of completed reading_write, reading_insert, reading_patch and reading_step calls: a new id means a section, block or half-step landed or changed, so the view refetches (no second event protocol). */
+/** The ids of completed reading_write, reading_insert and reading_patch calls: a new id means a section or block landed or changed, so the view refetches (no second event protocol). */
 export function readingSignal(messages: MastraDBMessage[]): string {
   const done: string[] = []
   for (const message of messages) for (const part of message.content.parts) {
@@ -261,7 +258,7 @@ export function readingSignal(messages: MastraDBMessage[]): string {
   return done.join(',')
 }
 
-/** The latest completed reading_write / reading_insert / reading_patch / reading_step call and its material id, so the centre stage can auto-focus what the AI just wrote. */
+/** The latest completed reading_write / reading_insert / reading_patch call and its material id, so the centre stage can auto-focus what the AI just wrote. */
 export function latestReadingWrite(messages: MastraDBMessage[]): { callId: string; itemId: string } | null {
   // Only the current turn: a write in older history is not news, however late that history loads
   let turn = messages.length

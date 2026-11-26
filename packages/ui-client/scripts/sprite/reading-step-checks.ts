@@ -35,7 +35,6 @@ const opening = (n: number) => [
   { text: `第 ${n} 节第三段：这一页的标题就是「${page(n)[0]}」，后面几节都从这里接着走。`, source: { kind: 'paper', page: n, quote: page(n)[0] } },
 ]
 
-/** The fixture model's turn for the half-step PDF; results = tool results so far in this turn */
 export function stepModel(studio: any, results: number, call: (name: string, args: unknown) => unknown, done: (text: string) => unknown) {
   if (results < TITLES.length) return call('reading_write', { itemId: stepItem.id, title: TITLES[results], paragraphs: paragraphs(results + 1) })
   if (results === TITLES.length) {
@@ -59,7 +58,6 @@ export async function stepChecks(x: any) {
     try { await p.reload() } finally { reloading.on = false }
     await openTopic()
   }
-  // ---- The fixture writes once per browser run (the Materials row's request); later passes re-leave the same half-step through the store ----
   await openTopic()
   if (first) {
     await p.locator('.material').filter({ hasText: /Half-step page 1|half-step/i }).locator('.material-reading').click()
@@ -85,7 +83,6 @@ export async function stepChecks(x: any) {
   check(`${tag} 窄窗：纸条在块的下方、正文列之内`, at.width < 1140 ? at.note.top >= at.blockBottom - 1 && at.note.left >= at.proseLeft - 1 && at.note.right <= at.proseRight + 1 : true, JSON.stringify(at))
   check(`${tag} 纸条与 × 可点到`, await visibleAt(p, '.reading-step-open') && await visibleAt(p, '.reading-step-dismiss'))
   await p.screenshot({ path: name('step-narrow') })
-  // ---- Both panes folded in a wider window: the content box beside the sprite is wide enough for the margin outside the 700px measure ----
   const panes = async (open: boolean) => {
     for (const side of ['left', 'right']) await p.locator(`.pane-toggle[data-pane="${side}"][aria-expanded="${!open}"]:visible`).first().click()
     await p.waitForTimeout(400)
@@ -103,7 +100,6 @@ export async function stepChecks(x: any) {
   await p.waitForTimeout(400)
   await p.locator('.reading-step').scrollIntoViewIfNeeded()
 
-  // ---- Click: AskWindow under the block, quoting the two program lines; the sent message carries only the words as the person's ----
   await p.click('.reading-step-open')
   await p.waitForSelector('.reading-ask[data-placed="true"]')
   const ask = await p.evaluate(() => {
@@ -128,7 +124,6 @@ export async function stepChecks(x: any) {
   await p.waitForFunction(() => !!document.querySelector('.reading-ask-reply:not(.is-waiting)'), null, { timeout: 30000 }).catch(() => null)
   await p.keyboard.press('Escape')
 
-  // ---- ×: the slip goes, and stays gone after a reload ----
   await p.click('.reading-step-dismiss')
   await p.waitForFunction(() => !document.querySelector('.reading-step'), null, { timeout: 10000 })
   await reload()
@@ -136,7 +131,6 @@ export async function stepChecks(x: any) {
   await p.waitForTimeout(600)
   check(`${tag} 点 × 后纸条消失，刷新也不再出现`, !(await p.$('.reading-step')) && studio.steps.of('hs', stepItem.id) === null)
 
-  // ---- Landing: a rested scroll to section 3 lands there; a newer half-step on section 1 lands there instead ----
   const topBlock = () => p.evaluate(() => {
     const top = document.querySelector('.reading-scroll')!.getBoundingClientRect().top
     const first = [...document.querySelectorAll<HTMLElement>('[data-block]')].find(element => element.getBoundingClientRect().bottom > top + 1)
@@ -154,7 +148,6 @@ export async function stepChecks(x: any) {
   const landed = await topBlock()
   check(`${tag} 滚到第 3 节停 1 秒后刷新：落在第 3 节`, landed === sections[2], `${landed} vs ${sections[2]}`)
 
-  // ---- The same open: one selection question gives one open and one first_action, in that order ----
   await p.evaluate(() => document.querySelectorAll('.reading-section')[2]!.querySelector('[data-paragraph]')!.scrollIntoView({ block: 'center' }))
   await p.waitForTimeout(300)
   const index = await p.evaluate(section => [...document.querySelectorAll('[data-paragraph]')].indexOf(document.querySelector(`[data-section="${section}"] [data-paragraph]`)!), sections[2])

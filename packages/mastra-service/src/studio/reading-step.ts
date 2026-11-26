@@ -1,6 +1,6 @@
 /**
  * [INPUT]: studio/db's connection and transaction, studio/types's ReadingStep
- * [OUTPUT]: ReadingStepStore: leave (one half-step per reading, the latest replaces the earlier and clears a dismissal), of (the reading's half-step, null once dismissed), dismiss (the user's ×: stamps dismissed_at, keeps the row);
+ * [OUTPUT]: ReadingStepStore: leave (one half-step per reading, the latest replaces the earlier and clears a dismissal), of (the reading's half-step, null once dismissed), dismiss (the user's ×: stamps dismissed_at, keeps the row; false when the reading does not exist, a second dismiss is harmless); leave returns null when the reading does not exist;
  *           stepOf (the same read by reading id, for ReadingStore.view); STEP_LIMITS
  * [POS]: the only store of half-steps (H1, modelled on sediment_invites). The AI writes through reading_step after the tool checked the block, the page or answer block and the reference;
  *        the user only dismisses over HTTP. Rows die with their reading (cascade from the topic or the library item). Leaving one stamps the reading's updated_at, so the list and the ETag move
@@ -26,7 +26,6 @@ export class ReadingStepStore {
     return this.db.prepare('SELECT id FROM readings WHERE topic_id = ? AND item_id = ?').get(topicId, itemId)?.id as string | undefined
   }
 
-  /** null when the reading does not exist; the tool has already checked that it does and that its block is there */
   leave(topicId: string, itemId: string, input: { blockId: string; unknown: string; answerAt: ReadingStepAnswer }, origin: { threadId: string | null; runId: string | null }): { step: ReadingStep; replaced: boolean } | null {
     const now = new Date().toISOString()
     return transaction(this.db, () => {
@@ -47,7 +46,6 @@ export class ReadingStepStore {
     return readingId ? stepOf(this.db, readingId) : null
   }
 
-  /** false when the reading does not exist; dismissing twice is harmless */
   dismiss(topicId: string, itemId: string): boolean {
     const readingId = this.readingId(topicId, itemId)
     if (!readingId) return false

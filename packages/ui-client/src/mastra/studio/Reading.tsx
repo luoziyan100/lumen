@@ -38,7 +38,6 @@ import type { SpriteBox } from './Sprite'
 import './reading.css'
 
 const WIDGET_SLOTS = 3
-/** A place is written once the scroll has rested this long (H6) */
 const PLACE_REST = 1000
 
 /** What the window is about: one quote in one paragraph, anchored to the selection's box inside the column. */
@@ -52,7 +51,6 @@ export interface AskTarget {
   identity: Identity | null
   /** Set when the question is about a widget: its exchange is every question on that widget, and the quote is rebuilt from its values when sent */
   widget?: { title: string; key: string; params?: WidgetParam[]; stage: HTMLElement }
-  /** Set when the question is about the reading's half-step: its quote is stepQuote's two lines and its exchange is every question on that unknown */
   step?: true
 }
 
@@ -69,7 +67,6 @@ function spritePadding(view: DOMRect, figure: SpriteBox | null): { start: number
     : { start: Math.min(room, Math.ceil(figure.right - view.left + SPRITE_AIR)), end: 0 }
 }
 
-/** The element that starts a block in the view: a prose paragraph or a visual block's figure */
 function blockElement(scroller: HTMLElement, blockId: string): HTMLElement | null {
   return scroller.querySelector<HTMLElement>(`[data-block="${CSS.escape(blockId)}"]`)
 }
@@ -290,12 +287,9 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
   sprite: SpriteBox | null
   chatShown?: boolean
   onReveal?: (ask: Ask) => void
-  /** Where opening the app or the topic lands (H6), applied once when that reading is shown, then cleared through onLanded */
   land?: Landing | null
   onLanded?: () => void
-  /** The person's × on the half-step */
   onDismissStep?: (itemId: string) => void
-  /** The person's own move here (H7's first action): opening the half-step, a widget control */
   onAct?: () => void
 }) {
   const { studio: { reading: S } } = useT()
@@ -326,7 +320,6 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
   useEffect(() => { if (chatShown && answering.current) setTarget(null) }, [chatShown])
   const reading = state.reading
   useEffect(() => { setTarget(null); setExtraWidgets([]); setExpanded(null); savedScroll.current = null; setWidgetError(''); setFailures({}) }, [state.itemId])
-  // ---- H6: land once on the given block (its top when gone), then remember the block at the viewport's top each time the scroll rests ----
   useEffect(() => {
     if (!land || !reading || !scroller || reading.itemId !== land.itemId) return
     const blockId = landingBlock(land, reading)

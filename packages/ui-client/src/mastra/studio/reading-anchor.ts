@@ -8,7 +8,6 @@
  */
 import type { Reading, ReadingSummary } from '../data/client.ts'
 
-/** Where the person last stopped in one topic: the material, the block at the top of the viewport, and when (ISO, comparable with a half-step's createdAt) */
 export interface ReadingPlace { itemId: string; blockId: string; at: string }
 
 const STORE = 'lumen:readingPlace.v1'
@@ -27,10 +26,8 @@ export function savePlace(topicId: string, place: ReadingPlace) {
   try { localStorage.setItem(placeKey(topicId), JSON.stringify(place)) } catch { return }
 }
 
-/** Where to land: a reading and either its half-step's block ('step') or a stored block. */
 export type Landing = { itemId: string; to: 'step' } | { itemId: string; to: 'block'; blockId: string }
 
-/** An undismissed half-step newer than the last place wins; else the last place, when its reading still exists; else nothing (today's behaviour). Following a run's write cancels landing. */
 export function landing(place: ReadingPlace | null, readings: readonly ReadingSummary[], following: boolean): Landing | null {
   if (following) return null
   const step = readings.filter(item => item.stepAt !== null).sort((a, b) => b.stepAt!.localeCompare(a.stepAt!))[0]
@@ -39,7 +36,6 @@ export function landing(place: ReadingPlace | null, readings: readonly ReadingSu
   return null
 }
 
-/** The block to scroll to once the landing's reading loaded; null means its top (the block is gone, or the half-step was dismissed meanwhile). */
 export function landingBlock(target: Landing, reading: Reading): string | null {
   const blockId = target.to === 'step' ? reading.step?.blockId : target.blockId
   return blockId && reading.sections.some(section => section.paragraphs.some(paragraph => paragraph.id === blockId)) ? blockId : null

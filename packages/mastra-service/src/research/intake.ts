@@ -7,5 +7,4 @@
 import type { ToolExecutionContext } from '@mastra/core/tools'
 
 export interface IntakeInput { name: string; bytes: Uint8Array; sourceUrl: string; kind: 'pdf' | 'web'; title?: string; mediaType?: string }
-/** note: a sentence the studio wants the model to see at this moment (B1: a PDF with no reading in the topic yet); the research tool passes it through without knowing why */
 export type LibraryIntake = (context: ToolExecutionContext | undefined, input: IntakeInput) => Promise<{ itemId: string; title: string; created: boolean; note?: string }>
