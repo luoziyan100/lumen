@@ -3,7 +3,7 @@
  *          the current main run id and the run-target resolution
  * [OUTPUT]: createBoardTools: board_view (the target sheet's structure: element type, text, arrow ends, author, the user's viewport; never an image) /
  *           board_draw (ElementSkeleton fragments, queued for the app to lay out) / board_update (the AI's own elements) / board_erase (R5), all against the run's
- *           target (R16); canvasView; topicState: the per-request topic state (the run's target canvas, the user's takeaways, existing readings with where to read a block / patch it / insert one, plus one line for a reading's undismissed half-step (its words and pinned block), materials, speech habits, capped)
+ *           target (R16); canvasView; topicState: the per-request topic state (the run's target canvas, the user's takeaways, existing readings with where to read a block / patch it / insert one, plus one line for a reading's undismissed half-step (its words and pinned block), this topic's registered concept names (rows of 12; byte-identical to before when the topic has none; cut rows point to concept_view), materials, speech habits, capped)
  * [POS]: the AI's only path onto the board (R4). Topic and sheet always derive from the session identity — the parameters carry neither; every write records its
  *        conversation and run, snapshots are written by the application when the run ends. A draw returns before the app lays it out: the card and board_view say so
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -169,11 +169,16 @@ export function topicState(studio: Studio, topicId: string, limit = TOPIC_STATE_
   }
   fit('用户的沉淀（新的在前；只能用户自己写，你挑刺，不代写）', sediment)
   fit('已有解读（用 reading_view 看各节与段落 id，带 blockId 看块原文；局部修改用 reading_patch，原地补图或小实验仍用 reading_insert）', readings)
+  const names = studio.concepts.names(topicId), before = omitted
+  fit('本主题已登记的概念（登记前先查重，能复用就复用）', Array.from({ length: Math.ceil(names.length / 12) }, (_, row) => `- ${names.slice(row * 12, row * 12 + 12).join('、')}`))
+  const conceptsOmitted = omitted - before
+  omitted = before
   fit('白板上带字的元素（用户正看着的在前）', worded)
   fit('本主题引用的材料', items)
   // ---- S14 speech habits: one compact global section (~120 tokens) inside the same cap ----
   const habits = studio.sediment.habitsText(120)
   if (habits && used + estimateTokens(habits) <= limit) { lines.push(habits); used += estimateTokens(habits) }
   if (omitted) lines.push(`（还有 ${omitted} 条没列出，用 board_view / list_materials 看全。）`)
+  if (conceptsOmitted) lines.push(`（本主题还有 ${conceptsOmitted} 行概念没列出，用 concept_view 看全。）`)
   return lines.join('\n')
 }

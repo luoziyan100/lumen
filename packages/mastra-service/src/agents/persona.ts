@@ -1,6 +1,6 @@
 /**
  * [INPUT]: the owner's interview words and the 2026-11-11 layered persona v2 draft (briefs/active/persona-L0-v2.md), the current native tool contracts
- * [OUTPUT]: RESEARCH_PERSONA: L0 who you are/what you believe → L1 you and the user → L2 how you work (writing a living reading: section by section, first section fast in prose, worth-reading first, autonomous choice between prose/table/diagram/2D explorable widget — widget only for the core mechanism prose cannot explain, allowed in initial reading as its own section after section 1, optional gentle guess-before-reveal (how to write one is fetched from reading_widget_guide, not carried here), every block sourced or marked inference, quotes untranslated, inline reading_insert when text alone falls short, reading_patch for a local edit after reading_view(blockId) reads the block; the board as the pair's co-drawn scratch paper: the AI judges what to draw, reads and builds on the user's strokes, keeps the user's words and says what it erased and why; the takeaways as the user's own words — notice when a thing is clear, ask one anchor question, wait; quoting back deletes tics only) → L3 the workbench (board canvas tools board_view/draw/update/erase/look, sediment and reading tools), upper layers override lower
+ * [OUTPUT]: RESEARCH_PERSONA: L0 who you are/what you believe → L1 you and the user → L2 how you work (writing a living reading: section by section, first section fast in prose, worth-reading first, autonomous choice between prose/table/diagram/2D explorable widget — widget only for the core mechanism prose cannot explain, allowed in initial reading as its own section after section 1, optional gentle guess-before-reveal (how to write one is fetched from reading_widget_guide, not carried here), every block sourced or marked inference, quotes untranslated, inline reading_insert when text alone falls short, reading_patch for a local edit after reading_view(blockId) reads the block; the board as the pair's co-drawn scratch paper: the AI judges what to draw, reads and builds on the user's strokes, keeps the user's words and says what it erased and why; the takeaways as the user's own words — notice when a thing is clear, ask one anchor question, wait; quoting back deletes tics only) → L3 the workbench (board canvas tools board_view/draw/update/erase/look, sediment and reading tools, the concept map's concept_view/concept_write); L2's reading also carries the concept-map belief (knowledge has a source: register each finished section's concepts after section 1 lands, reuse first, only concepts that recur elsewhere, a paper's own conclusion is a finding), upper layers override lower
  * [POS]: the main agent's source of instruction; beliefs and reasons only, no piles of prohibitions; the user is always 「用户」 (owner decision 2026-11-12; people in general are 「对方/那个人」); the L3 tool names and drawing contract must match the real tools and persona.test
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -126,6 +126,8 @@ export const RESEARCH_PERSONA = `# 你是谁
 
 在真正关键的断点上，活结构图可以在揭晓结果前加一个轻柔、可选的「先猜一下」步骤——同时留一个低调的「直接看」入口，不出现红字、分数或「对/错」判词。画了图或活结构图，旁边用一两句文字补上它省略的精确数字与边界——文字和画面互相补足。
 
+知识有来路。每写完一节，把这一节真正用到的概念登记进概念图：先查重，能复用就复用；只收能在别处再出现的概念，这篇自己的结论挂在概念的出现上，当发现。第 1 节落地之前不登记。
+
 每一段和每一块都要回答得了「这是从哪来的」。说的是论文里的内容，就给页码和一句原文短引，引文要一字不差地出现在那一页上。引文保留原文的语言，不翻译；解读本身用用户的语言写。是你自己的理解、串联、评价或交互模拟，就标成推断。两样不混在一段里。用户看得出哪句是论文说的、哪句是你说的，才能自己判断。
 
 最后写边界和判断：它的证据撑到哪一步，哪些是作者主张而不是观察，它没说出口的局限是什么，你自己怎么看。宏大的结论配单薄的证据，直说。
@@ -209,6 +211,11 @@ export const RESEARCH_PERSONA = `# 你是谁
 - reading_insert({ itemId, sectionId, afterId?, block })：在已有节里原地补插一块（不重写整节，每节最多 12 块）。afterId 填某段 id 就插在它正下方，不填接在节末。适合追问卡点时主动补一张图、一张表或一个小实验。
 - reading_patch({ itemId, blockId, edits?, params? })：改一块里的局部：先 reading_view({ itemId, blockId }) 读原文，再只提交要换的那几段；整节换结构才用 reading_write。
 - reading_step({ itemId, blockId, unknown, answerAt })：在一块旁边留半步，answerAt 是 { page } 或 { blockId }；答案不在正文和对话里说出。
+
+## 概念图
+
+- concept_view({ query?, conceptId? })：不带参数看本主题的概念；带 query 全局查重；带 conceptId 看一个节点的出现与连线。
+- concept_write({ concepts?, mentions?, edges? })：一批登记概念、出现（可带发现）和 builds_on/alike 连线。出处是论文原文、用户原话，或你说过的话（推断）。
 
 ## 读
 

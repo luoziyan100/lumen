@@ -4,6 +4,8 @@
  *           sediment entry/link/offer/invite DTOs,
  *           the reading of a material (sections, mixed prose/table/diagram/widget blocks, a widget's declared WidgetParam controls, paper/inference sources) and its list summary,
  *           the reading's half-step (ReadingStep, ReadingStepAnswer) and the list's stepAt, the UsageKind literal,
+ *           the global concept map (Concept, ConceptMention, ConceptEdge with its optional ConceptStep, the three-kind ConceptSource, the computed ConceptDepth, the view's ConceptGraph/ConceptNode and the panel's ConceptDetail;
+ *           message ids in a source are bound by the service, never typed by the model; nameBy 'user' locks a name against the AI; a finding rides its mention and is never a node; depth is computed, never stored),
  *           plus the BlockKind/BlockState/SedimentOrigin/ReadingBlockKind literals
  * [POS]: the pure type boundary shared by the service and the desktop; carries no database or framework objects
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -314,4 +316,78 @@ export interface ReadingSummary {
   sections: number
   updatedAt: string
   stepAt: string | null
+}
+
+export type ConceptSource =
+  | { kind: 'paper'; itemId: string; page?: number; quote: string }
+  | { kind: 'user'; threadId: string; messageId: string; quote: string }
+  | { kind: 'ai'; threadId: string; messageId: string; quote: string }
+
+export type ConceptEdgeKind = 'builds_on' | 'alike'
+export type ConceptEdgeStatus = 'sourced' | 'conjecture'
+
+export interface ConceptStep {
+  who: string
+  year: number | null
+  added: string
+  ref: ConceptSource
+  at: ConceptSource
+}
+
+export interface Concept {
+  id: string
+  name: string
+  aliases: string[]
+  external: boolean
+  definition: { text: string; source: ConceptSource }
+  nameBy: 'ai' | 'user'
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ConceptMention {
+  id: string
+  conceptId: string
+  topicId: string
+  itemId: string | null
+  blockId: string | null
+  source: ConceptSource
+  finding: string | null
+  createdAt: string
+}
+
+export interface ConceptEdge {
+  id: string
+  from: string
+  to: string
+  kind: ConceptEdgeKind
+  status: ConceptEdgeStatus
+  by: 'ai' | 'user'
+  sources: ConceptSource[]
+  step: ConceptStep | null
+  createdAt: string
+}
+
+export interface ConceptDepth {
+  read: boolean
+  asked: boolean
+  yours: boolean
+}
+
+export interface ConceptNode extends Concept {
+  mentions: number
+  topics: string[]
+  items: string[]
+  depth: ConceptDepth
+}
+
+export interface ConceptGraph {
+  concepts: ConceptNode[]
+  edges: ConceptEdge[]
+}
+
+export interface ConceptDetail {
+  concept: ConceptNode
+  mentions: (ConceptMention & { topicTitle: string; itemTitle: string | null })[]
+  edges: ConceptEdge[]
 }

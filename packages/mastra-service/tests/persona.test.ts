@@ -1,6 +1,6 @@
 /**
  * [INPUT]: the full application Controller and the model HTTP fixture
- * [OUTPUT]: the main agent's actual system prompt carries the full drawing contract (closed nodes first/branching/subgraph-end/sequence/scale/semantic classes, no colors) and the board-scratch-paper beliefs plus the board and sediment tools (2026-11-19 co-drawn canvas: the AI judges what to draw, erasing the user's strokes is explained and restorable, the retired block rules are gone; delete tics only), the reading belief (short answers about one sentence, no board unless asked, no quizzing, quotes are not the user's words) and reading_write titles without ordinals, the reading_patch line (read the block with reading_view({ itemId, blockId }) first; whole-section changes stay with reading_write); the widget beliefs (one core mechanism, own section after section 1, guess first / look directly) stay while how to write a widget is only 「先调 reading_widget_guide」; the half-step belief (L2: one concrete unknown in the material, no menu questions) and the reading_step tool name (L3); the persona always says 「用户」
+ * [OUTPUT]: the main agent's actual system prompt carries the full drawing contract (closed nodes first/branching/subgraph-end/sequence/scale/semantic classes, no colors) and the board-scratch-paper beliefs plus the board and sediment tools (2026-11-19 co-drawn canvas: the AI judges what to draw, erasing the user's strokes is explained and restorable, the retired block rules are gone; delete tics only), the reading belief (short answers about one sentence, no board unless asked, no quizzing, quotes are not the user's words) and reading_write titles without ordinals, the reading_patch line (read the block with reading_view({ itemId, blockId }) first; whole-section changes stay with reading_write); the widget beliefs (one core mechanism, own section after section 1, guess first / look directly) stay while how to write a widget is only 「先调 reading_widget_guide」; the half-step belief (L2: one concrete unknown in the material, no menu questions) and the reading_step tool name (L3); the concept-map belief (L2: register after each section, reuse first, findings ride on mentions, nothing before section 1) and the concept_view/concept_write lines (L3); the persona always says 「用户」
  * [POS]: a mirror regression of the drawing rules and the UI host's color decisions (ui-client mermaidTheme); the rules only persuade — rendering still has its own guardrails
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -51,6 +51,14 @@ test('半步（2026-11-26）：L2 写半步的信念与理由，L3 列 reading_s
   for (const belief of ['留一个半步', '材料里一个具体的未知，答案在原文里', '不留选择题', '没有合适的未知就不留', 'reading_step({ itemId, blockId, unknown, answerAt })', '答案不在正文和对话里说出']) {
     assert.ok(RESEARCH_PERSONA.includes(belief), belief)
   }
+})
+
+test('概念图（2026-11-29）：L2 写每节登记、先查重、发现挂在出现上、第 1 节之前不登记，L3 列两个工具', () => {
+  for (const belief of ['知识有来路', '每写完一节，把这一节真正用到的概念登记进概念图', '先查重，能复用就复用', '这篇自己的结论挂在概念的出现上，当发现', '第 1 节落地之前不登记',
+    'concept_view({ query?, conceptId? })', 'concept_write({ concepts?, mentions?, edges? })']) {
+    assert.ok(RESEARCH_PERSONA.includes(belief), belief)
+  }
+  assert.ok(RESEARCH_PERSONA.includes('第一节要快'), 'the section-1-fast sentence stays')
 })
 
 test('人格对用户一律称「用户」，不替用户假定性别（负责人决定 2026-11-12）', () => {

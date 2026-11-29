@@ -1,10 +1,11 @@
 /**
- * [INPUT]: an explicit data root; studio/db, topics, board, sediment, readings, reading steps, usage, library, deletions
- * [OUTPUT]: openStudio / Studio: topic, board, sediment, reading, half-step (steps), usage and library stores and the R20 deletion journal over one shared catalog.sqlite connection (db) plus close; schema=false only opens and never changes the schema
+ * [INPUT]: an explicit data root; studio/db, topics, board, sediment, readings, reading steps, usage, concepts, library, deletions
+ * [OUTPUT]: openStudio / Studio: topic, board, sediment, reading, half-step (steps), usage, concept map (concepts) and library stores and the R20 deletion journal over one shared catalog.sqlite connection (db) plus close; schema=false only opens and never changes the schema
  * [POS]: the studio module's composition entry; the server assembles HTTP and board tools read/write the same instance from S3 on — no second connection
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { BoardStore } from './board.ts'
+import { ConceptStore } from './concepts.ts'
 import { openStudioDb } from './db.ts'
 import { DeletionJournal } from './deletions.ts'
 import { LibraryStore } from './library.ts'
@@ -27,6 +28,7 @@ export function openStudio(dataRoot: string, options: { schema?: boolean } = {})
     readings: new ReadingStore(db),
     steps: new ReadingStepStore(db),
     usage: new UsageStore(db),
+    concepts: new ConceptStore(db),
     library: new LibraryStore(db, dataRoot),
     deletions: new DeletionJournal(db),
     close() {
