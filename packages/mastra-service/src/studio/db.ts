@@ -2,7 +2,7 @@
  * [INPUT]: Node SQLite, an explicit data root
  * [OUTPUT]: openStudioDb: catalog.sqlite tables for topics/library/references/sheets/blocks/versions, the user's selected sheet (sheet_selection) and each run's write target (run_targets),
  *           the co-drawn canvas (elements, files, pending AI ops, erasures, snapshots, viewports, the latest glance; blocks/sheet_versions are kept but no longer written),
- *           the sediment tables (entries/revisions/evidence links/offers/per-sheet invites), the global speech_habits, the readings/reading_sections pair with each reading's half-step (reading_steps: one row per reading, the latest replaces, dismissal stamps dismissed_at and keeps the row, answer_at is JSON {page} or {blockId}), the usage_events measurement rows (kind open/first_action, topic, time; never text), reading_opens (which reading the user opened, when; the concept map's 「读到过」, kept apart from usage_events so that baseline stays untouched),
+ *           the sediment tables (entries/revisions/evidence links/offers/per-sheet invites), the global speech_habits, the readings/reading_sections pair with each reading's half-step (reading_steps: one row per reading, the latest replaces, dismissal stamps dismissed_at and keeps the row, answer_at is JSON {page} or {blockId}), the usage_events measurement rows (kind open/first_action, topic, time; never text), reading_opens (which reading the user opened, when; the concept map's 「读过」) and reading_asks (an accepted reading question: which reading, which block when it has one, when; never its text; the concept map's 「问过」), both kept apart from usage_events so that baseline stays untouched,
  *           the global concept map (concepts with name_by, concept_names: every normalized name and alias, globally unique, dying with its concept; concept_mentions cascading from the topic and the library item; concept_edges cascading from both ends; concept_tombstones: names the user deleted) and the R20 pending_deletions journal — all additive, no legacy column migrations; older libraries get
  *           missing columns on demand (only on this service-start path)
  *           schema=false only opens, never creates or adds columns, and refuses an incomplete schema (for data-only tools like backfill); schemaGaps; transaction: a synchronous immediate transaction
@@ -113,6 +113,10 @@ CREATE TABLE IF NOT EXISTS reading_opens (
   id INTEGER PRIMARY KEY, reading_id TEXT NOT NULL REFERENCES readings(id) ON DELETE CASCADE, at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS reading_opens_reading ON reading_opens (reading_id);
+CREATE TABLE IF NOT EXISTS reading_asks (
+  id INTEGER PRIMARY KEY, reading_id TEXT NOT NULL REFERENCES readings(id) ON DELETE CASCADE, block_id TEXT, at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS reading_asks_reading ON reading_asks (reading_id);
 CREATE TABLE IF NOT EXISTS concepts (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, aliases TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0,
   definition TEXT NOT NULL, definition_source TEXT NOT NULL, name_by TEXT NOT NULL CHECK (name_by IN ('ai','user')),

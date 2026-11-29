@@ -9,7 +9,7 @@
  *           (whether the conversation is open decides where an answer shows; a sent question or a footprint reveals it there, switching to the footprint's conversation first);
  *           the material on the empty Reading view's typewriter (the picked one, else the one open beside, else the only one) and the request's end (first section, run end, or an idle
  *           conversation that already answered: a short run can end unseen); the Concept map view (2026-11-29) on the paper the Reading view shows, whose jumps land on a reading block,
- *           open the original alongside, or open a conversation at a message (identity + reveal + the sprite's summon); a reading open is recorded whenever the Reading view shows a reading;
+ *           open the original alongside, or open a conversation at a message (identity + reveal + the sprite's summon); a reading open is recorded whenever the Reading view shows a reading, and a reading question with its block once the service accepted it (a refused send records nothing);
  *           each placeholder view is its slot's object alone, centred, named 「还没开放」 for screen readers only (Visuals and All slots; the kit decides lamp/type case or violin/metronome)
  * [POS]: the desktop's only workbench (it replaced the S2 transitional entry). It owns the topic's single conversation feed and lends it to the sprite, which reads the full view;
  *        the shell selects only the values it shows, so streamed text never re-renders the workbench. The sprite and the Reading view
@@ -236,6 +236,8 @@ export function StudioApp({ connection }: { connection: Connection }) {
     const item = readings.reading?.itemTitle ?? ''
     const failure = await say(target.identity, target.widget ? askWidgetText(target.quote, target.section, item, words)
       : target.step ? askStepText(target.quote, target.section, item, words, target.paragraphId) : askText(target.quote, target.section, item, words, target.paragraphId))
+    const itemId = readings.reading?.itemId
+    if (!failure && topic && itemId) void api.readingAsked(topic.id, itemId, target.paragraphId)
     if (!failure && chatShown) setReveal({ messageId: null, nonce: Date.now() })
     return failure
   }

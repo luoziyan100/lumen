@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Mastra Controller/Memory/Workspace, the studio stores (topics/library), reading-question's userWords (a reading question's quote is not the user's), user roles/skill roots, the native step guard and the isolated diagnostics evaluation
- * [OUTPUT]: createApplication: isolated storage, the main agent's tools (board, sediment, reading and concept tools on one trusted writer; the concept tools read the topic's messages from memory through topicMessages, newest first), conceptAsked (the reading blocks the user asked about, for the concept map's 「问过」, read from stored questions, never stored), the session/background activity projection, the global specialist group, parent/child budgets and specialist continuation, diagnostics and the drained close; the board's per-run target (R16) takes the selection at run start, survives suspension and shutdown, and releases when the run truly ends; a specialist's board_view looks and never captures; with vision the target sheet's latest glance rides each provider request and board_look waits for a fresh one
+ * [OUTPUT]: createApplication: isolated storage, the main agent's tools (board, sediment, reading and concept tools on one trusted writer; the concept tools read the topic's messages from memory through topicMessages, newest first, only to check a user or ai quote in concept_write), the session/background activity projection, the global specialist group, parent/child budgets and specialist continuation, diagnostics and the drained close; the board's per-run target (R16) takes the selection at run start, survives suspension and shutdown, and releases when the run truly ends; a specialist's board_view looks and never captures; with vision the target sheet's latest glance rides each provider request and board_look waits for a fresh one
  * [POS]: the application composition root; one native execution chain with topicId:taskId identities. Conversations of a topic share one topic workspace (cached per topic, destroyed once at close), and materials are reached only through the reference list
  *        The main agent sets durable: false: Mastra 1.83+ turns resumable streams on for agents registered on Mastra, and Lumen keeps catching up from persisted history after an SSE drop. Its output chain ends with the output-limit translation (run.output_limit)
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -34,7 +34,7 @@ import { createMaterialAccess, createMaterialTools } from './studio/tools.ts'
 import { createBoardTools, topicState, type BoardWriter } from './studio/board-tools.ts'
 import { createGlanceProcessor, createLookTools, type GlanceTarget } from './studio/glance.ts'
 import { createSedimentTools, plainText } from './studio/sediment-tools.ts'
-import { readingQuestion, userWords } from './studio/reading-question.ts'
+import { userWords } from './studio/reading-question.ts'
 import { createConceptTools, type TopicMessages } from './studio/concept-tools.ts'
 import { createReadingTools } from './studio/reading-tools.ts'
 import { StudioError } from './studio/errors.ts'
@@ -164,18 +164,6 @@ export async function createApplication(options: ApplicationOptions) {
     return found.sort((a, b) => b.at - a.at).map(({ at: _at, ...message }) => message)
   }
   const conceptTools = createConceptTools(studio, materials, boardWriter, topicMessages)
-  async function conceptAsked() {
-    const asked = new Set<string>()
-    for (const topicId of studio.concepts.blockTopics()) {
-      const titles = new Map(studio.topics.materials(topicId).map(item => [item.title, item.id]))
-      for (const message of await topicMessages(topicId)) {
-        const question = message.role === 'user' ? readingQuestion(message.text) : null
-        const itemId = question?.blockId ? titles.get(question.item) : undefined
-        if (itemId) asked.add(`${itemId}:${question!.blockId}`)
-      }
-    }
-    return asked
-  }
   const researchTools = { ...createPaperTools(http, options.research?.openAlexKey), ...createWebTools(http, options.research?.tavilyKey, materials.intake), extract_pdf: createPdfTool(http, materials.intake) }
   function skillsFor(topic: string) {
     const topicId = safeId(topic)
@@ -527,7 +515,7 @@ export async function createApplication(options: ApplicationOptions) {
   return {
     controller, mastra, storage, memory, root, studio, skillsFor, workspaceFor, memoryFiles, agent, diagnostics, specialists, childUsage, familyBudget, specialistHistory,
     hasModel: () => !!selectedModel,
-    liveSessionStates, admitRun, assertTopicIdle, whileIdle, release, conceptAsked,
+    liveSessionStates, admitRun, assertTopicIdle, whileIdle, release,
     async isBusy() {
       for (const pending of sessions.values()) {
         const session = await pending

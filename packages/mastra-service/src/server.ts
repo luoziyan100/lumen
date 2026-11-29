@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Mastra 官方 Hono 适配器、新应用组合根、产品目录/诊断脱敏、本机会话 token
- * [OUTPUT]: createHttpService：框架原生 HTTP/SSE + Lumen 产品入口（含 studio 主题/白板/资料库/概念图；概念图的「问过」由应用从已存的划选提问现算后传入路由），文件与白板响应带版本校验
+ * [OUTPUT]: createHttpService：框架原生 HTTP/SSE + Lumen 产品入口（含 studio 主题/白板/资料库/概念图），文件与白板响应带版本校验
  * [POS]: 新应用服务边界；身份是 topicId:taskId，认证先于路由，归属校验与会话绑定分离，模型/角色修改共用执行互斥，不继承旧 WS 协议。上传只走资料库
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -160,7 +160,7 @@ export async function createHttpService(options: ApplicationOptions & { token: s
     return c.json({ ok: true })
   })
   app.route('/lumen', catalogRoutes(catalog, application.liveSessionStates, application.assertTopicIdle, application.whileIdle))
-  app.route('/lumen', studioRoutes({ studio, http: researchHttp(options.research?.fetch), activity: application.liveSessionStates, whileIdle: application.whileIdle, asked: application.conceptAsked }))
+  app.route('/lumen', studioRoutes({ studio, http: researchHttp(options.research?.fetch), activity: application.liveSessionStates, whileIdle: application.whileIdle }))
   app.route('/lumen', lifecycleRoutes({ catalog, studio, whileIdle: application.whileIdle, deletion }))
   app.route('/lumen', specialistRoutes({ history: application.specialistHistory, budget: application.familyBudget, session: bindSession, admit: application.admitRun,
     withExecution: async work => {

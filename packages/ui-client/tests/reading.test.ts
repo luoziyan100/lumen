@@ -4,8 +4,7 @@
  * [OUTPUT]: component evidence for P1-2 S3/S5/S6: Reading is the first view and the default; the row action sends the visible request and switches to Reading, and the row then
  *           says 「打开解读」; sections appear as their reading_write calls complete (the 5s fallback poll is disabled here); a paper paragraph shows its quote line with the chip at its end (no tooltip copy), paper chips name the page and open split reading,
  *           inference chips are dashed; only a selection inside one paragraph opens the window (not on a chip or the quote line); Enter sends the documented message; the reply streams into the window from the one
- *           shared subscription; Esc closes; the footprint reopens the exchange; a follow-up continues the same conversation and its Markdown reply renders as strong/li/blockquote (G3); keep stores only typed words; another
- *           conversation's run gets the service's readable 409 and nothing is sent; footprints survive a reload and are inline role="button" spans opened by Enter/Space (G4);
+ *           shared subscription; Esc closes; the footprint reopens the exchange; a follow-up continues the same conversation and its Markdown reply renders as strong/li/blockquote (G3); keep stores only typed words; conversation's run gets the service's readable 409 and nothing is sent; an accepted question posts one ask record with its block id only, a refused one posts none; footprints survive a reload and are inline role="button" spans opened by Enter/Space (G4);
  *           the service's readingQuestion reads the real askReading output exactly as parseAsk does, and userWords drops the quote (G1 binding); userWords gives nothing for the
  *           program-written messages (write request, widget message, diagram fix, widget fix) and drops the upload list (R13); a widget question (title line plus 「当前参数」 line) reads the same on
  *           both sides with only the words as the person's, and readingAsks ties it to its widget by section and title (widgetIdle for an untitled one); a half-step question (the unknown line, the answer line naming a page, the answer block's title or its section, and the pinned block id) reads the same on both sides, only the words count, it belongs to its reading and never becomes a footprint, and a completed reading_step refreshes the view;
@@ -303,8 +302,10 @@ test('Reading view: write → live sections → chips → in-paragraph window �
   })
   const service = await createHttpService({ dataRoot, token, model: { baseURL: 'https://fixture.invalid/v1', apiKey: 'fixture', model: 'test', fetch: fixture.fetch } })
   let subscriptions = 0
-  const server = serve({ hostname: '127.0.0.1', port: 0, fetch: request => {
+  const asks: unknown[] = []
+  const server = serve({ hostname: '127.0.0.1', port: 0, fetch: async request => {
     if (new URL(request.url).pathname.endsWith('/stream')) subscriptions++
+    if (new URL(request.url).pathname.endsWith('/ask')) asks.push(await request.clone().json())
     return service.app.fetch(request)
   } })
   if (!server.listening) await new Promise<void>(resolve => server.once('listening', resolve))
@@ -413,6 +414,9 @@ test('Reading view: write → live sections → chips → in-paragraph window �
     const itemTitle = $('.reading-title')!.textContent!
     const blockId = texts[0]!.getAttribute('data-paragraph')!
     assert.equal((await stored(session.taskId))[1], `> ${quote}\n— 解读《${itemTitle}》· 1. Why it matters（段 ${blockId}）\n\n为什么是上界？`, '提问带上那一段的块 id')
+    await until(() => asks.length === 1, '提问被接受后没有记一行')
+    assert.deepEqual(asks, [{ blockId }], '记录只带块 id，不带提问和引文')
+    assert.deepEqual(service.application.studio.db.prepare('SELECT block_id FROM reading_asks').all().map(row => row.block_id), [blockId])
     await until(() => /KL 散度非负/.test($('.reading-ask-reply')?.textContent ?? ''), '回答没有出现在小窗里')
     assert.equal(subscriptions, before, '小窗不开第二条订阅')
     assert.equal(area.value, '', '发出后输入清空')
@@ -454,6 +458,13 @@ test('Reading view: write → live sections → chips → in-paragraph window �
     const running = api.session(other).sendMessage('hold')
     await until(async () => !!(await api.topics()).items.find(topic => topic.id === 'paper')?.running, '另一段对话没有跑起来')
     const sent = (await stored(session.taskId)).length
+    const recorded = asks.length
+    if (!$('.reading-ask')) await act(async () => $('.reading-footprint')!.click())
+    await typeInto($<HTMLTextAreaElement>('.reading-ask textarea')!, '忙时再问一句')
+    await act(async () => $<HTMLTextAreaElement>('.reading-ask textarea')!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    await until(() => /一个主题同一时刻只跑一段对话/.test($('.reading-ask-error')?.textContent ?? ''), '忙时提问没有显示可读的 409')
+    assert.equal(asks.length, recorded, '被拒的提问不记')
+    assert.equal((await stored(session.taskId)).length, sent, '被拒的提问没有发出')
     await act(async () => row(/notes/i).querySelector<HTMLButtonElement>('.material-reading')!.click())
     await until(() => /一个主题同一时刻只跑一段对话/.test($('.studio-materials .mw-error')?.textContent ?? ''), '忙时没有显示可读的 409')
     assert.equal((await stored(session.taskId)).length, sent, '忙时什么都没发')

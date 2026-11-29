@@ -6,7 +6,7 @@
  *           after the fixture writes a section and registers concepts, the map opens on the bill of materials of that paper (the paper, produced, consumed and external nodes as the service's graph says),
  *           the external node's frame is dashed and the conjecture line is dashed, the 「你的」 mark sits on the node the person's words sourced, every label fits its box (a long title ends in an ellipsis); every drawing gets a screenshot;
  *           「全部」 at the default zoom draws every label at ≥11px on screen (DOM: font size × the SVG's screen scale); clicking a node enters its supply chain with the panel beside it (inside the viewport, the selected node still visible);
- *           clicking a mention's paper source lands back on that reading block; the first pass renames a node (it survives a reload; the fixture model's rename is refused) and deletes one
+ *           clicking a mention's paper source lands back on that reading block; in the first pass a real reading question (mouse selection in the mention's block, Enter, the reply) turns that concept 「问过」 through one reading_asks row with the block id only, and the panel shows it; the first pass renames a node (it survives a reload; the fixture model's rename is refused) and deletes one
  *           (the fixture model's re-registration under its alias is refused); no script error
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; screenshots land in the evidence directory, never in the repo.
  *        Run: node --experimental-strip-types ui-assert-concepts.mts <evidence-dir> [--webkit]
@@ -104,7 +104,7 @@ ensureTopic({ studio }, 'cm', TOPIC)
 seeded.pdf = (await studio.library.add({ name: 'attention.pdf', bytes: pagedPdf([PAGE_1, PAGE_2]), addedBy: 'you' })).item.id
 seeded.old = (await studio.library.add({ name: 'rnn.pdf', bytes: pagedPdf([OLD]), addedBy: 'you' })).item.id
 studio.topics.reference('cm', seeded.pdf); studio.topics.reference('cm', seeded.old)
-const graph = async () => (await service.app.request('/lumen/concepts', { headers: { Authorization: `Bearer ${lock.identity}` } })).json() as Promise<{ concepts: { id: string; name: string; external: boolean; definition: { source: { itemId?: string } }; depth: { yours: boolean } }[] }>
+const graph = async () => (await service.app.request('/lumen/concepts', { headers: { Authorization: `Bearer ${lock.identity}` } })).json() as Promise<{ concepts: { id: string; name: string; external: boolean; definition: { source: { itemId?: string } }; depth: { yours: boolean; asked: boolean } }[] }>
 const say = async (content: string) => {
   await service.catalog.createSession('cm', 'fixture').catch(() => {})
   await (await service.application.session('cm', 'fixture')).sendMessage({ content })
@@ -163,6 +163,28 @@ try {
     const S = catalogs[locale].studio, tag = `${prefix}${locale} ${w} ${dark ? 'dark' : 'light'}`, shot = (n: string) => `${out}/${prefix}${locale}-${w}-${dark ? 'dark' : 'light'}-${n}.png`
     const { context, page, errors } = await open(locale, w, h, dark)
     await page.waitForSelector('.reading-section')
+    if (pass === 0) {
+      const askedBefore = (await graph()).concepts.find(node => node.name === '自注意力')?.depth.asked
+      const words = '自注意力'
+      const box = await page.evaluate(([block, word]) => {
+        const node = document.querySelector(`[data-paragraph="${block}"]`)!.firstChild as Text, at = node.data.indexOf(word)
+        const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + 1)
+        const a = range.getClientRects()[0]!
+        range.setStart(node, at + word.length - 1); range.setEnd(node, at + word.length)
+        const b = range.getClientRects()[0]!
+        return { x0: a.left + 1, y0: a.top + a.height / 2, x1: b.right - 1, y1: b.top + b.height / 2 }
+      }, [seeded.block, words])
+      await page.mouse.move(box.x0, box.y0); await page.mouse.down(); await page.mouse.move(box.x1, box.y1, { steps: 8 }); await page.mouse.up()
+      await page.waitForSelector('.reading-ask textarea')
+      await page.fill('.reading-ask textarea', '它和循环网络差在哪')
+      await page.press('.reading-ask textarea', 'Enter')
+      await page.waitForFunction(() => [...document.querySelectorAll('.reading-ask-reply')].some(node => node.textContent!.includes('好的。')), undefined, { timeout: 30000 })
+      await page.keyboard.press('Escape')
+      let askedAfter = false
+      for (let i = 0; i < 40 && !askedAfter; i++) { askedAfter = !!(await graph()).concepts.find(node => node.name === '自注意力')?.depth.asked; if (!askedAfter) await page.waitForTimeout(250) }
+      const rows = studio.db.prepare('SELECT block_id FROM reading_asks').all().map(row => row.block_id)
+      check(`${tag} 经真实提问流程，问过那一块的概念变成「问过」（提问前不是；记录只有块 id）`, askedBefore === false && askedAfter && JSON.stringify(rows) === JSON.stringify([seeded.block]), JSON.stringify({ askedBefore, askedAfter, rows }))
+    }
     await tab(page, S.views.map)
     await drawingIs(page, 'bom'); await nodesDrawn(page)
     const now = await graph()
@@ -192,6 +214,10 @@ try {
     await page.locator(`.concept-node[data-id="${target}"]`).click()
     await drawingIs(page, 'chain')
     await page.waitForSelector('[data-testid=concept-panel] [data-testid=concept-mention]')
+    if (pass === 0) {
+      const depthRows = await page.$$eval('[data-testid=concept-panel] li.on', nodes => nodes.map(node => node.textContent))
+      check(`${tag} 右栏深浅显示「${S.concepts.asked}」`, depthRows.includes(S.concepts.asked), JSON.stringify(depthRows))
+    }
     const panel = await page.evaluate(() => {
       const box = document.querySelector('[data-testid=concept-panel]')!.getBoundingClientRect(), quote = document.querySelector('[data-testid=concept-mention] button.concept-quote')
       const hit = quote ? (() => { const b = quote.getBoundingClientRect(); const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!at && quote.contains(at) })() : false

@@ -5,7 +5,8 @@
  *           user words not in any user message or only in a question's program lines, AI words not in the pointed message, a taken name naming its node id, a tombstoned name, renaming the user's name,
  *           a builds_on cycle, a sourced edge without a source, more than 30 entries); the tools are read and edit and the main agent's only; mentions cascade with the material and the topic;
  *           the user's delete leaves tombstones in the same transaction; topicState stays byte-identical for a topic without concepts and gains only its concept section otherwise;
- *           the four HTTP routes answer right and wrong requests and refuse without the token; depth (read, asked, yours) follows a reading open, a stored reading question on a mention's block and the user's words
+ *           the concept HTTP routes answer right and wrong requests and refuse without the token; POST …/ask records an accepted reading question (204, 400, 404, 401) and cascades with the material and the topic;
+ *           depth (read, asked, yours) follows a reading open, a recorded question on a mention's block (a question stored only in the conversation never counts, R25) and the user's words; the concept routes never read Memory
  * [POS]: the concept map's end-to-end proof on the service side; the controllable model proves mechanism only and never stands in for real-model acceptance
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -65,6 +66,8 @@ test('concept_write: one batch, the ten refusals, tools and audience, cascades, 
     const foreign = await env.upload('other.pdf', new Uint8Array(pagedPdf([['Foreign topic page with a secret line']])), 'q')
     const paper = (page: number, quote: string) => ({ kind: 'paper', itemId: pdf, page, quote })
     await env.call('reading_write', { itemId: pdf, title: '为什么值得读', paragraphs: [{ text: '自注意力让位置彼此相连。', source: { kind: 'paper', page: 1, quote: PAGE_1[0] } }] })
+    const second = await env.upload('two.pdf', new Uint8Array(pagedPdf([['A second paper about something else']])), 'p')
+    await env.call('reading_write', { itemId: second, title: '另一篇', paragraphs: [{ text: '另一篇的一句。', source: { kind: 'paper', page: 1, quote: 'A second paper about something else' } }] })
     const reading = await (await env.http(`/topics/p/readings/${pdf}`)).json()
     const block = reading.sections[0].paragraphs[0].id as string
     const title = reading.itemTitle as string
@@ -139,8 +142,22 @@ test('concept_write: one batch, the ten refusals, tools and audience, cascades, 
     assert.equal(topicState(env.service.application.studio, 'q'), baseline.q, 'a topic without concepts keeps topicState byte for byte')
 
     const graph = async (query = '') => (await env.http(`/concepts${query}`)).json()
+    const memory = env.service.application.memory as unknown as Record<'recall' | 'listThreads', (...args: unknown[]) => unknown>
+    let memoryReads = 0
+    for (const name of ['recall', 'listThreads'] as const) { const original = memory[name].bind(memory); memory[name] = (...args) => { memoryReads++; return original(...args) } }
     let depth = Object.fromEntries((await graph()).concepts.map((node: { name: string; depth: unknown }) => [node.name, node.depth]))
-    assert.deepEqual(depth['自注意力'], { read: false, asked: true, yours: false }, 'the half-step question sat on the mention block')
+    assert.equal((depth['自注意力'] as { asked: boolean }).asked, false, 'a stored question in the conversation is not parsed back (R25)')
+    const ask = (itemId: string, body: unknown, init: RequestInit = {}) => env.http(`/topics/p/readings/${itemId}/ask`, { method: 'POST', body: JSON.stringify(body), ...init })
+    assert.equal((await ask(pdf, {})).status, 204, 'a question without a block is recorded')
+    assert.equal((await ask(foreign, { blockId: block })).status, 404, 'no reading of that material in this topic')
+    assert.equal((await ask(pdf, { blockId: '' })).status, 400)
+    assert.equal((await env.service.app.request(`/lumen/topics/p/readings/${pdf}/ask`, { method: 'POST', body: JSON.stringify({ blockId: block }), headers: { 'Content-Type': 'application/json' } })).status, 401)
+    assert.equal((await graph()).concepts.find((node: { name: string }) => node.name === '自注意力').depth.asked, false, 'a question without a block marks no block')
+    assert.equal((await ask(pdf, { blockId: block })).status, 204)
+    assert.equal((await ask(second, { blockId: 'b-elsewhere' })).status, 204)
+    assert.deepEqual(env.db.prepare('SELECT block_id FROM reading_asks ORDER BY id').all().map(row => row.block_id), [null, block, 'b-elsewhere'], 'one row an accepted question, no text or quote')
+    depth = Object.fromEntries((await graph()).concepts.map((node: { name: string; depth: unknown }) => [node.name, node.depth]))
+    assert.deepEqual(depth['自注意力'], { read: false, asked: true, yours: false }, 'the recorded question sat on the mention block')
     assert.deepEqual(depth['旋转位置编码'], { read: false, asked: false, yours: true }, 'the user words make it yours')
     assert.equal((await env.http(`/topics/p/readings/${pdf}/open`, { method: 'POST' })).status, 204)
     assert.equal((await env.http(`/topics/p/readings/${foreign}/open`, { method: 'POST' })).status, 404)
@@ -160,6 +177,7 @@ test('concept_write: one batch, the ten refusals, tools and audience, cascades, 
     assert.equal(detail.edges.length, 1)
     assert.equal((await env.http('/concepts/c0000000000')).status, 404)
     assert.equal((await env.http('/concepts/not-an-id')).status, 400)
+    assert.equal(memoryReads, 0, 'the concept routes never read Memory')
 
     const rename = (id: string, name: string) => env.http(`/concepts/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
     const renamed = await rename(ids['旋转位置编码']!, '旋转式位置编码')
@@ -188,9 +206,12 @@ test('concept_write: one batch, the ten refusals, tools and audience, cascades, 
     const before = mentions()
     env.db.prepare('DELETE FROM library_items WHERE id = ?').run(pdf)
     assert.ok(mentions() < before && mentions() > 0, 'paper mentions went with the material, the user and AI ones stayed')
+    const asks = () => env.db.prepare('SELECT block_id FROM reading_asks').all().map(row => row.block_id)
+    assert.deepEqual(asks(), ['b-elsewhere'], 'the questions about a material went with it')
     await env.service.application.stop('p', 'a')
     assert.equal((await env.http('/topics/p', { method: 'DELETE' })).status, 204)
     assert.equal(mentions(), 0, 'gone with the topic')
+    assert.deepEqual(asks(), [], 'and so did the questions')
     assert.equal(env.db.prepare('SELECT COUNT(*) AS n FROM concepts').get()!.n, 2, 'concepts stay; without a mention they are not drawn')
     assert.equal((await graph()).concepts.length, 0)
   } finally { await env.close() }

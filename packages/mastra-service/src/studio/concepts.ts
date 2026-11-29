@@ -1,7 +1,7 @@
 /**
  * [INPUT]: studio/db's connection and transaction, studio/errors' StudioError, studio/types' concept shapes
  * [OUTPUT]: ConceptStore: write (one atomic batch of new or updated concepts, mentions and edges from the AI), here (this topic's concepts), search (global by name or alias), detail (one node whole),
- *           graph (every node with a mention and the edges between them, optionally narrowed to a topic or a material, with computed depth), rename and remove (the user's two actions), names (for topicState), blockTopics (topics whose mentions sit on reading blocks, where 「问过」 is looked for);
+ *           graph (every node with a mention and the edges between them, optionally narrowed to a topic or a material, with depth computed from reading_opens, reading_asks and the sources at read time), rename and remove (the user's two actions), names (for topicState);
  *           normalizeName, CONCEPT_LIMITS, ConceptBatch
  * [POS]: the only store of the global concept map. Sources arrive already checked and bound by concept-tools (quotes, R15, the user's and the AI's messages); this store checks the rest of the promises
  *        in the same transaction as the write: a name or alias is globally unique after NFKC, lower case and no whitespace; a name the user deleted (concept_tombstones) never returns under any spelling the map knows;
@@ -188,10 +188,6 @@ export class ConceptStore {
       .map(row => ({ ...concept(row), mentions: Number(row.here) }))
   }
 
-  blockTopics(): string[] {
-    return this.db.prepare('SELECT DISTINCT topic_id FROM concept_mentions WHERE block_id IS NOT NULL').all().map(row => String(row.topic_id))
-  }
-
   names(topicId: string): string[] {
     return this.here(topicId).map(item => item.name)
   }
@@ -207,20 +203,24 @@ export class ConceptStore {
     return new Set(this.db.prepare('SELECT DISTINCT r.topic_id, r.item_id FROM reading_opens o JOIN readings r ON r.id = o.reading_id').all().map(row => `${row.topic_id}:${row.item_id}`))
   }
 
+  private asked(): Set<string> {
+    return new Set(this.db.prepare('SELECT DISTINCT r.topic_id, r.item_id, a.block_id FROM reading_asks a JOIN readings r ON r.id = a.reading_id WHERE a.block_id IS NOT NULL').all().map(row => `${row.topic_id}:${row.item_id}:${row.block_id}`))
+  }
+
   private depth(id: string, mentions: ConceptMention[], edges: ConceptEdge[], asked: Set<string>, opened: Set<string>): ConceptDepth {
     return {
       read: mentions.some(item => item.itemId !== null && item.source.kind === 'paper' && opened.has(`${item.topicId}:${item.itemId}`)),
-      asked: mentions.some(item => item.itemId !== null && item.blockId !== null && asked.has(`${item.itemId}:${item.blockId}`)),
+      asked: mentions.some(item => item.itemId !== null && item.blockId !== null && asked.has(`${item.topicId}:${item.itemId}:${item.blockId}`)),
       yours: mentions.some(item => item.source.kind === 'user') || edges.some(item => item.by === 'user' && (item.from === id || item.to === id)),
     }
   }
 
-  graph(asked: Set<string> = new Set(), filter: { topicId?: string; itemId?: string } = {}): ConceptGraph {
+  graph(filter: { topicId?: string; itemId?: string } = {}): ConceptGraph {
     const mentions = this.db.prepare('SELECT * FROM concept_mentions ORDER BY created_at').all().map(mention)
     const edges = this.db.prepare('SELECT * FROM concept_edges ORDER BY created_at').all().map(edge)
     const byConcept = new Map<string, ConceptMention[]>()
     for (const item of mentions) byConcept.set(item.conceptId, [...byConcept.get(item.conceptId) ?? [], item])
-    const opened = this.opened()
+    const opened = this.opened(), asked = this.asked()
     let visible = new Set(byConcept.keys())
     if (filter.topicId || filter.itemId) {
       const seed = new Set(mentions.filter(item => (!filter.topicId || item.topicId === filter.topicId) && (!filter.itemId || item.itemId === filter.itemId)).map(item => item.conceptId))
@@ -235,14 +235,14 @@ export class ConceptStore {
     return { concepts, edges: edges.filter(item => visible.has(item.from) && visible.has(item.to)) }
   }
 
-  detail(id: string, asked: Set<string> = new Set()): ConceptDetail {
+  detail(id: string): ConceptDetail {
     const found = this.row(id)
     if (!found) throw notFound(id)
     const mentions = this.db.prepare(`SELECT m.*, t.title AS topic_title, i.title AS item_title FROM concept_mentions m JOIN topics t ON t.id = m.topic_id LEFT JOIN library_items i ON i.id = m.item_id
       WHERE m.concept_id = ? ORDER BY m.created_at`).all(id).map(row => ({ ...mention(row), topicTitle: String(row.topic_title), itemTitle: row.item_title === null ? null : String(row.item_title) }))
     const edges = this.db.prepare('SELECT * FROM concept_edges WHERE from_id = ? OR to_id = ? ORDER BY created_at').all(id, id).map(edge)
     const node: ConceptNode = { ...found, mentions: mentions.length, topics: [...new Set(mentions.map(m => m.topicId))], items: [...new Set(mentions.flatMap(m => m.itemId ? [m.itemId] : []))],
-      depth: this.depth(id, mentions, edges, asked, this.opened()) }
+      depth: this.depth(id, mentions, edges, this.asked(), this.opened()) }
     return { concept: node, mentions, edges }
   }
 
