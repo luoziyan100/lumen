@@ -3,7 +3,7 @@
  * [OUTPUT]: LumenApi, Connection, the topic/session catalog (rename, archive and delete of topics and conversations, the archived listing — R18–R20), library and topic references, the sheet list and the user's selected sheet (R16; silent on an older service
  *           without the route, other failures throw), the user's sheet delete and which sheet holds an element (R17; an older service answers unsupported/unknown as due), the canvas
  *           (scene by ETag, the user's save of changed elements, the commit of an AI op the app laid out, restore/dismiss of AI erasures, viewport, glance, image files), the sediment endpoints
- *           (entries/offers/invites, R13: user HTTP only) and speech habits, the topic's readings and one reading by ETag (its half-step included; the person's only write is dismissing the half-step), the usage record (H7: open / first_action, failures swallowed) and the userEdit hook called on a board save, RequestError carrying status and JSON body (messages map through the code into the UI language, i18n I6),
+ *           (entries/offers/invites, R13: user HTTP only) and speech habits, the topic's readings and one reading by ETag (its half-step included; the person's only write is dismissing the half-step), the usage record (H7: open / first_action, failures swallowed), a reading open (concept depth; failures swallowed), the concept map (the global graph by ETag, an older service reads as empty; one node's detail; the person's rename and delete) and the userEdit hook called on a board save, RequestError carrying status and JSON body (messages map through the code into the UI language, i18n I6),
  *           whole skill packages, diagnostics and issue evaluation, snapshots with specialist usage, and ETag file versions; identities are {topicId, taskId}, reads and writes of one
  *           conversation serialize, and a manual unread is never overwritten by a late automatic ack
  * [POS]: the new client's single network boundary; it exposes no catalog write that would create empty sessions early, submit preparation rides the open binding; an attachment is read fully before entering the library referenced into the current topic, and a failure sends no truncated request
@@ -17,8 +17,8 @@ export interface Connection { baseUrl: string; token: string; error?: string }
 export interface Identity { topicId: string; taskId: string }
 export type { SessionSummary as SessionInfo, ArchivedSession, Page } from '../../../../mastra-service/src/catalog/types.ts'
 import type { SessionSummary as SessionInfo, ArchivedSession, Page } from '../../../../mastra-service/src/catalog/types.ts'
-export type { Topic, LibraryItem, TopicMaterial, Sheet, SedimentEntry, SedimentOffer, SedimentInvite, SpeechHabit, CanvasScene, CanvasElement, CanvasOp, CanvasErasure, Viewport, Reading, ReadingSection, ReadingParagraph, ReadingTextBlock, ReadingTableBlock, ReadingDiagramBlock, ReadingWidgetBlock, ReadingSummary, ReadingStep, ReadingStepAnswer, UsageKind, WidgetParam } from '../../../../mastra-service/src/studio/types.ts'
-import type { Topic, LibraryItem, TopicMaterial, Sheet, SedimentEntry, SedimentOffer, SedimentInvite, SpeechHabit, CanvasScene, CanvasElement, Viewport, Reading, ReadingSummary, UsageKind } from '../../../../mastra-service/src/studio/types.ts'
+export type { Topic, LibraryItem, TopicMaterial, Sheet, SedimentEntry, SedimentOffer, SedimentInvite, SpeechHabit, CanvasScene, CanvasElement, CanvasOp, CanvasErasure, Viewport, Reading, ReadingSection, ReadingParagraph, ReadingTextBlock, ReadingTableBlock, ReadingDiagramBlock, ReadingWidgetBlock, ReadingSummary, ReadingStep, ReadingStepAnswer, UsageKind, WidgetParam, Concept, ConceptSource, ConceptEdge, ConceptNode, ConceptGraph, ConceptDetail, ConceptDepth, ConceptMention, ConceptStep } from '../../../../mastra-service/src/studio/types.ts'
+import type { Topic, LibraryItem, TopicMaterial, Sheet, SedimentEntry, SedimentOffer, SedimentInvite, SpeechHabit, CanvasScene, CanvasElement, Viewport, Reading, ReadingSummary, UsageKind, Concept, ConceptGraph, ConceptDetail } from '../../../../mastra-service/src/studio/types.ts'
 /** writable: newest live sheet (old field). selected/target come from R16 services; optional so an older service still parses. */
 /** An image of the canvas as Excalidraw keeps it (BinaryFileData's stored fields). */
 export interface CanvasFile { id: string; mimeType: string; dataURL: string }
@@ -193,6 +193,17 @@ export class LumenApi {
     return { reading: await response.json() as Reading, etag: response.headers.get('ETag'), missing: false }
   }
   dismissStep(topicId: string, itemId: string) { return this.request<void>(`/lumen/topics/${encodeURIComponent(topicId)}/readings/${encodeURIComponent(itemId)}/step`, 'DELETE') }
+  readingOpened(topicId: string, itemId: string) { return this.request<void>(`/lumen/topics/${encodeURIComponent(topicId)}/readings/${encodeURIComponent(itemId)}/open`, 'POST').catch(() => {}) }
+  async concepts(etag?: string | null): Promise<{ graph: ConceptGraph | null; etag: string | null }> {
+    const response = await fetch(`${this.connection.baseUrl}/lumen/concepts`, { headers: { ...this.headers(), ...(etag ? { 'If-None-Match': etag } : {}) } })
+    if (response.status === 304) return { graph: null, etag: etag ?? null }
+    if (response.status === 404 || response.status === 405) return { graph: { concepts: [], edges: [] }, etag: null }
+    if (!response.ok) throw new Error(serviceErrorText(await response.json().catch(() => null), t().data.requestFailed(response.status)))
+    return { graph: await response.json() as ConceptGraph, etag: response.headers.get('ETag') }
+  }
+  concept(conceptId: string) { return this.request<ConceptDetail>(`/lumen/concepts/${encodeURIComponent(conceptId)}`) }
+  renameConcept(conceptId: string, name: string) { return this.request<Concept>(`/lumen/concepts/${encodeURIComponent(conceptId)}`, 'PATCH', { name }) }
+  removeConcept(conceptId: string) { return this.request<void>(`/lumen/concepts/${encodeURIComponent(conceptId)}`, 'DELETE') }
   recordUsage(kind: UsageKind, topicId: string) { return this.request<void>('/lumen/usage', 'POST', { kind, topicId }).catch(() => {}) }
   library() { return this.request<{ items: LibraryItem[] }>('/lumen/library') }
   materials(topicId: string) { return this.request<{ items: TopicMaterial[] }>(`/lumen/topics/${encodeURIComponent(topicId)}/materials`) }

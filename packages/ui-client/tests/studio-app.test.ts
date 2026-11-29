@@ -132,15 +132,16 @@ test('白板外壳：真实 board_draw 画到画布上并靠工具信号刷新�
     // ---- G2: every panel's first row is its header ----
     assert.deepEqual($$('.studio-panel').map(panel => (panel.firstElementChild!.matches('.studio-head') || panel.firstElementChild!.firstElementChild!.matches('.studio-head'))), [true, true, true])
 
-    // ---- View navigation: six entries, Reading first, icon left, text right, aria-label always; reading, board and takeaways open, the rest honest placeholders ----
+    // ---- View navigation: six entries, Reading first, icon left, text right, aria-label always; reading, board, takeaways and the concept map open, the rest honest placeholders ----
     assert.deepEqual($$('.studio-views [role=tab]').map(tab => tab.textContent), ['解读', '白板', '沉淀', '概念图', '可视化', '全部'])
     assert.deepEqual($$('.studio-views [role=tab]').map(tab => [tab.getAttribute('aria-label'), tab.firstElementChild!.matches('svg.lumen-icon'), tab.dataset.available]),
-      [['解读', true, 'true'], ['白板', true, 'true'], ['沉淀', true, 'true'], ['概念图', true, 'false'], ['可视化', true, 'false'], ['全部', true, 'false']])
+      [['解读', true, 'true'], ['白板', true, 'true'], ['沉淀', true, 'true'], ['概念图', true, 'true'], ['可视化', true, 'false'], ['全部', true, 'false']])
     await act(async () => tab('map').click())
-    // The placeholder is the cork board alone (V2): 「还没开放」 names it for screen readers only, no visible text
-    assert.equal($('.studio-later')!.getAttribute('aria-label'), S.notOpen)
+    // The empty concept map is the orrery alone (2026-11-29): 「还没有概念」 names it for screen readers only, no visible text
+    await until(() => !!$('.studio-later.concept-empty'), '空概念图是物件')
+    assert.equal($('.studio-later')!.getAttribute('aria-label'), S.concepts.empty)
     assert.equal($('.studio-later p'), null, 'no visible line')
-    assert.ok($('.studio-later .studio-later-object svg.iso-cork'), 'the cork board alone')
+    assert.ok($('.studio-later .studio-later-object svg.iso-cork'), 'the orrery alone')
     await act(async () => tab('board').click())
 
     // ---- Materials: brought by you / found by the AI; opening one reads the original in the center split ----

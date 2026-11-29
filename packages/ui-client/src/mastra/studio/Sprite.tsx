@@ -7,7 +7,7 @@
  *           as the right column. The open header shows the same face; collapsed it still watches the text stream, and opening reuses the same subscription. It switches this topic's
  *           conversations (each row has the shared 「⋯」 menu, RowActions: rename, copy ID, archive, delete; the open one that leaves hands over to the next, else to a new conversation; on delete it hands over first and back on a refusal),
  *           starts a new one only from the header's ＋ (disabled while the topic is busy; the list has no 新对话 button), and opens the specialist list and diagnostics; anchor, size and shape live in localStorage
- *           (sprite-place); it reports the figure's box (onFigure) so the Reading view keeps text clear of it, and whether the conversation is open (onShown); reveal goes to the
+ *           (sprite-place); it reports the figure's box (onFigure) so the Reading view keeps text clear of it, and whether the conversation is open (onShown); a new summon value opens it (the concept panel's user quote); reveal goes to the
  *           Conversation (leaving the list or diagnostics first) so the Reading view can point at a question. useSessions: the topic's conversation list, polled every 3s, with `edit` for changes shown before the poll
  * [POS]: projects the four states straight to the desktop and takes open requests back; visibility only gates local drawing. The conversation stepped back into a sprite: the board is
  *        the topic's shared draft and the conversation is only the record of talk. Messages, approvals and questions still go through the native Conversation; the subscription
@@ -63,7 +63,7 @@ export function useSessions(api: LumenApi, topicId: string | null, signal: numbe
 /** Where the figure sits in the viewport, so content can keep its text out from under it */
 export interface SpriteBox { left: number; top: number; right: number; bottom: number }
 
-export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIdentity, onActivity, onOpenFile, onFocusBlock, onBoard, onSettings, onDocked, onFigure, onShown, reveal }: {
+export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIdentity, onActivity, onOpenFile, onFocusBlock, onBoard, onSettings, onDocked, onFigure, onShown, reveal, summon = 0 }: {
   api: LumenApi
   topic: Topic
   identity: Identity | null
@@ -84,6 +84,7 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
   onFigure?: (box: SpriteBox | null) => void
   onShown?: (shown: boolean) => void
   reveal?: Reveal | null
+  summon?: number
 }) {
   const S = useT().studio
   const [shape, setShape] = useState<Shape>(loadShape)
@@ -128,6 +129,7 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
   useEffect(() => { onShown?.(shape.open) }, [shape.open, onShown])
   useEffect(() => () => onShown?.(false), [onShown])
   useEffect(() => { if (reveal) { setListing(false); setDiagnostics(false) } }, [reveal])
+  useEffect(() => { if (summon) move.setOpen(true) }, [summon, move.setOpen])
   const figureDocked = shape.open && shape.docked
   useEffect(() => {
     onFigure?.(figureDocked ? null : { left: move.orb.x, top: move.orb.y, right: move.orb.x + SPRITE_W, bottom: move.orb.y + SPRITE_H })

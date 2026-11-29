@@ -1,5 +1,5 @@
 /**
- * [INPUT]: components/Tips (the app's one tooltip layer, mounted once here), the service connection, topic/session/board/material/reading data hooks, the one conversation feed (useSessionFeed, read through useFeedSelect), the sprite and reader, settings (specialists pane included), the appearance subscription (it also provides the desk-object kit and sound switch to every DeskObject, and the header speaker flips the switch; deskKit from objects/registry, SoundOnIcon/SoundOffIcon from components/icons), the newest takeaway (useSediment.newestTakeaway)
+ * [INPUT]: components/Tips (the app's one tooltip layer, mounted once here), the service connection, topic/session/board/material/reading data hooks, the one conversation feed (useSessionFeed, read through useFeedSelect), the sprite and reader, settings (specialists pane included), the appearance subscription (it also provides the desk-object kit and sound switch to every DeskObject, and the header speaker flips the switch; deskKit from objects/registry, SoundOnIcon/SoundOffIcon from components/icons), the newest takeaway (useSediment.newestTakeaway), the concept map (ConceptMap over useConcepts, refreshed by completed concept_write calls through toolSignal)
  * [OUTPUT]: StudioApp: the new shell — the prototype v7 skeleton: rounded panels with 8px gaps over the canvas (topics left, center, materials right, docked sprite), every panel's
  *           first row on one 50px header line; the center header holds the centered view navigation (icon + text, icons alone when narrow; the topic name goes to aria-label and
  *           the window title) and, in the music kit only, a speaker button at its right end before the right pane's reopen button (aria-pressed; the same instrumentSounds
@@ -8,8 +8,9 @@
  *           (the board hides but stays mounted with its camera; Esc restores); the Reading view (first in the navigation, the default) with its material action and selection window
  *           (whether the conversation is open decides where an answer shows; a sent question or a footprint reveals it there, switching to the footprint's conversation first);
  *           the material on the empty Reading view's typewriter (the picked one, else the one open beside, else the only one) and the request's end (first section, run end, or an idle
- *           conversation that already answered: a short run can end unseen); each placeholder view is its slot's object alone, centred, named 「还没开放」 for screen readers only
- *           (Map, Visuals and All slots; the kit decides cork board/lamp/type case or harp/violin/metronome)
+ *           conversation that already answered: a short run can end unseen); the Concept map view (2026-11-29) on the paper the Reading view shows, whose jumps land on a reading block,
+ *           open the original alongside, or open a conversation at a message (identity + reveal + the sprite's summon); a reading open is recorded whenever the Reading view shows a reading;
+ *           each placeholder view is its slot's object alone, centred, named 「还没开放」 for screen readers only (Visuals and All slots; the kit decides lamp/type case or violin/metronome)
  * [POS]: the desktop's only workbench (it replaced the S2 transitional entry). It owns the topic's single conversation feed and lends it to the sprite, which reads the full view;
  *        the shell selects only the values it shows, so streamed text never re-renders the workbench. The sprite and the Reading view
  *        both post visible user messages on the native path (`say`), never a hidden prompt. Board and reading refresh ride only on the conversation's tool completion signals plus
@@ -33,7 +34,10 @@ import { Settings } from '../views/Settings'
 import { Board } from './Board'
 import { Materials, useMaterials } from './Materials'
 import { ReadingView, type AskTarget } from './Reading'
-import { answered, askStepText, askText, askWidgetText, asksOf, latestReadingWrite, readingSignal, sameAsks, sendErrorText, type Ask } from './reading-ask'
+import { answered, askStepText, askText, askWidgetText, asksOf, latestReadingWrite, readingSignal, sameAsks, sendErrorText, toolSignal, type Ask } from './reading-ask'
+import { ConceptMap } from './ConceptMap'
+import type { ConceptJumps } from './ConceptPanel'
+import { useConcepts } from './useConcepts'
 import { landing, loadPlace, type Landing } from './reading-anchor'
 import { useUsage } from './usage'
 import { messageRole } from '../data/feed.ts'
@@ -50,7 +54,8 @@ import { ViewNav, type View } from './ViewNav'
 import '../views/workbench.css'
 import './studio.css'
 
-const LATER_OBJECTS: Partial<Record<View, DeskSlot>> = { map: 'map', visual: 'visual', all: 'all' }
+const LATER_OBJECTS: Partial<Record<View, DeskSlot>> = { visual: 'visual', all: 'all' }
+const CONCEPT_WRITES = new Set(['concept_write'])
 
 const TOPIC_KEY = 'lumen.studio.topic'
 
@@ -70,7 +75,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const [focus, setFocus] = useState<{ elementId: string; nonce: number } | null>(null)
   const [reading, setReading] = useState<{ target: FileTarget; title?: string } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false), [docked, setDocked] = useState(false), [figure, setFigure] = useState<SpriteBox | null>(null)
-  const [chatShown, setChatShown] = useState(false), [reveal, setReveal] = useState<Reveal | null>(null)
+  const [chatShown, setChatShown] = useState(false), [reveal, setReveal] = useState<Reveal | null>(null), [summon, setSummon] = useState(0)
   const [full, setFull] = useState(false), [center, setCenter] = useState<HTMLElement | null>(null)
   const panes = usePanes()
   const live = !!topic?.running
@@ -87,6 +92,10 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const [readingItem, setReadingItem] = useState<string | null>(null), [requested, setRequested] = useState<string | null>(null)
   const readings = useReading(api, topic?.id ?? null, readingItem, `${written}|${revision}`, live)
   const asks = useTopicAsks(api, topic?.id ?? null, sessions, identity, liveAsks)
+  const conceptsWritten = useFeedSelect(feed, view => toolSignal(view.messages, CONCEPT_WRITES))
+  const concepts = useConcepts(api, `${conceptsWritten}|${revision}|${topic?.id ?? ''}`, live && view === 'map')
+  const shownReading = view === 'reading' ? readings.reading?.itemId ?? null : null
+  useEffect(() => { if (topic && shownReading) void api.readingOpened(topic.id, shownReading) }, [api, topic?.id, shownReading])
   const running = live || isRunning
   const usage = useUsage(api, topic?.id ?? null)
   useEffect(() => { api.userEdit = usage.act; return () => { api.userEdit = null } }, [api, usage.act])
@@ -234,6 +243,16 @@ export function StudioApp({ connection }: { connection: Connection }) {
     if (!topic) return
     void api.dismissStep(topic.id, itemId).then(readings.refresh, () => readings.refresh())
   }
+  const conceptJumps: ConceptJumps = {
+    onLand: (itemId, blockId) => { setReadingItem(itemId); setView('reading'); setLand({ itemId, to: 'block', blockId }) },
+    onOpenSource: openSource,
+    onConversation: (threadId, messageId) => {
+      const [topicPart, taskId] = threadId.split(':')
+      if (!topic || topicPart !== topic.id || !taskId) return
+      if (taskId !== identity?.taskId) setIdentity({ topicId: topic.id, taskId })
+      setSummon(value => value + 1); setReveal({ messageId, nonce: Date.now() })
+    },
+  }
   function revealAsk(ask: Ask) {
     if (ask.identity.taskId !== identity?.taskId) setIdentity(ask.identity)
     setReveal({ messageId: ask.messageId, nonce: Date.now() })
@@ -268,6 +287,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
               onSend={askReading} onWidgetSend={text => say(null, text)} onKeep={keepWords} onOpenSource={openSource} sprite={figure} chatShown={chatShown} onReveal={revealAsk}
               land={land} onLanded={landed} onDismissStep={dismissStep} onAct={usage.act} />
             : view === 'board' ? <Board api={api} board={board} drawing={signal.drawing} focus={focus} sediment={sediment} invite={invite} />
+            : view === 'map' ? <ConceptMap state={concepts} topicId={topic.id} paper={readings.items.length ? readings.itemId : null} titles={new Map(materials.items.map(item => [item.id, item.title]))} jumps={conceptJumps} />
             : view === 'settled' ? <Takeaways sediment={sediment} onJump={(elementId, sheetId) => { setView('board'); board.select(sheetId); setFocus({ elementId, nonce: Date.now() }) }} />
             // A view not open yet is its object alone, centred; 「还没开放」 is the container's name for screen readers, never visible text
             : <div className="studio-later" role="img" aria-label={S.notOpen}>
@@ -284,7 +304,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
       onOpen={item => openMaterial(item)} onChanged={materials.refresh}
       readings={readings.items.map(reading => reading.itemId)} readingBusy={busyFor(null)} onReading={writeReading} />}
     {topic && <Sprite api={api} topic={topic} identity={identity} feed={feed} sessions={sessions} onSessions={editSessions} onIdentity={setIdentity} onActivity={activity}
-      onOpenFile={target => setReading({ target })} onFocusBlock={onFocusBlock} onBoard={onBoard} onSettings={() => setSettingsOpen(true)} onDocked={setDocked} onFigure={setFigure} onShown={setChatShown} reveal={reveal} />}
+      onOpenFile={target => setReading({ target })} onFocusBlock={onFocusBlock} onBoard={onBoard} onSettings={() => setSettingsOpen(true)} onDocked={setDocked} onFigure={setFigure} onShown={setChatShown} reveal={reveal} summon={summon} />}
     {settingsOpen && <Settings api={api} appearance={appearance} onClose={() => setSettingsOpen(false)} />}
   </main></DeskKitProvider></ExternalLinkGate>
 }

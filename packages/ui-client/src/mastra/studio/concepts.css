@@ -1,0 +1,74 @@
+/**
+ * [INPUT]: the appearance tokens (surfaces, borders, text, accent, info, warning) and studio.css's size variables
+ * [OUTPUT]: the Concept map view's sheet: the stage that pans (grab cursor, no page scroll), the drawing switch over its top-left, nodes (solid surface, depth as a deeper accent tint, external papers dashed, the paper on paper,
+ *           the selected outlined, the 「你的」 mark), edges (builds_on accent, alike info, the bill's feed lines quiet; conjecture dashed), and the right panel on a solid surface beside the map, overlaying it only in a stage under 560px
+ * [POS]: loaded by ConceptMap only; existing tokens only, so the light and dark bases and the glass and paper skins all hold. Controls and the panel keep solid surfaces
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+.concept-map { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; container: concept-map / inline-size; }
+.concept-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+.concept-stage:active { cursor: grabbing; }
+.concept-svg { display: block; }
+.concept-drawings { position: absolute; z-index: 2; top: 12px; left: var(--st-inset); background: var(--surface-elevated); }
+.concept-drawings button:disabled { color: var(--text-faint); cursor: default; }
+
+.concept-node { cursor: pointer; outline: none; }
+.concept-node rect { fill: var(--surface-elevated); stroke: var(--border-strong); stroke-width: 1; }
+.concept-node[data-depth="1"] > rect { fill: color-mix(in srgb, var(--accent-tint) 50%, var(--surface-elevated)); }
+.concept-node[data-depth="2"] > rect, .concept-node[data-depth="3"] > rect { fill: var(--accent-tint); }
+.concept-node text { fill: var(--text); font-family: var(--font-sans); pointer-events: none; }
+.concept-node:hover > rect, .concept-node:focus-visible > rect { stroke: var(--accent); }
+.concept-node.is-selected > rect { stroke: var(--accent); stroke-width: 2; }
+.concept-node.is-external > rect { stroke-dasharray: 4 3; fill: var(--surface-fill); }
+.concept-node.is-external text { fill: var(--text-soft); }
+.concept-node.is-paper > rect { fill: var(--paper-solid, var(--surface-elevated)); stroke: var(--text-soft); stroke-width: 1.5; }
+.concept-node.is-paper text { font-family: var(--font-serif); font-weight: 600; }
+.concept-yours-mark rect { fill: var(--warning-bg); stroke: var(--warning); stroke-width: 0.75; }
+.concept-yours-mark text { fill: var(--warning); font-size: 11px; font-weight: 600; }
+
+.concept-edge-line { fill: none; stroke-width: 1.5; }
+.concept-edge-line.is-builds { stroke: var(--accent); }
+.concept-edge-line.is-alike { stroke: var(--info); }
+.concept-edge-line.is-feeds { stroke: var(--border-strong); }
+.concept-edge-line.is-dashed { stroke-dasharray: 6 4; }
+.concept-arrow.is-builds { fill: var(--accent); }
+.concept-arrow.is-alike { fill: var(--info); }
+.concept-arrow.is-feeds { fill: var(--border-strong); }
+
+.concept-panel { flex: none; width: 320px; box-sizing: border-box; overflow-y: auto; padding: 12px var(--st-inset) 20px; background: var(--surface-elevated); border-left: 1px solid var(--border); color: var(--text); font-size: var(--st-body); }
+.concept-panel-head { display: flex; align-items: center; gap: 8px; min-height: var(--st-control); }
+.concept-panel-head h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--st-title); font-weight: 600; overflow-wrap: anywhere; }
+.concept-panel-head h3.is-external { padding: 2px 6px; border: 1px dashed var(--border-strong); border-radius: 6px; }
+.concept-rename { flex: 1; min-width: 0; box-sizing: border-box; height: var(--st-control); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-control); color: var(--text); font: var(--st-body) var(--font-sans); outline: none; }
+.concept-rename:focus { border-color: var(--accent); }
+.concept-yours { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--warning-bg); color: var(--warning); font-size: var(--st-label); font-weight: 600; }
+.concept-aliases { margin: 4px 0 0; color: var(--text-muted); font-size: var(--st-note); }
+.concept-actions { display: flex; gap: 6px; margin-top: 10px; }
+.concept-failure { margin: 8px 0 0; color: var(--danger); font-size: var(--st-note); }
+.concept-panel section { margin-top: 18px; }
+.concept-panel h4 { margin: 0 0 6px; color: var(--text-muted); font-size: var(--st-label); font-weight: 600; letter-spacing: 0.02em; }
+.concept-definition { margin: 0; line-height: 1.55; }
+.concept-source { margin: 6px 0 0; }
+.concept-quote { display: block; width: 100%; margin: 0; padding: 6px 10px; box-sizing: border-box; border: 0; border-left: 2px solid var(--border-strong); border-radius: 0; background: none; color: var(--text-soft); font: var(--st-note) / 1.5 var(--font-serif); text-align: left; overflow-wrap: anywhere; }
+button.concept-quote { cursor: pointer; }
+button.concept-quote:hover, button.concept-quote:focus-visible { border-left-color: var(--accent); color: var(--text); outline: none; }
+.concept-source.is-user .concept-quote { border-left-color: var(--warning); }
+.concept-source.is-ai .concept-quote { border-left-style: dashed; }
+.concept-source figcaption { margin-top: 2px; padding-left: 12px; color: var(--text-faint); font-size: var(--st-label); }
+.concept-depth { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.concept-depth li { padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: var(--st-label); }
+.concept-depth li.on { border-color: transparent; background: var(--accent-tint); color: var(--accent-ink); }
+.concept-mentions, .concept-edges { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.concept-where { margin: 0; color: var(--text-muted); font-size: var(--st-note); }
+.concept-finding { margin: 2px 0 0; line-height: 1.5; }
+.concept-edges li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.concept-edge { padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.concept-edges li.is-alike .concept-edge { text-decoration-color: var(--info); }
+.concept-edges li.is-conjecture .concept-edge { text-decoration-style: dashed; }
+.concept-edge:disabled { cursor: default; text-decoration: none; color: var(--text-muted); }
+.concept-tag { padding: 0 6px; border: 1px dashed var(--border-strong); border-radius: 6px; color: var(--text-muted); font-size: var(--st-label); }
+.concept-stair { flex-basis: 100%; margin: 0; color: var(--text-soft); font-size: var(--st-note); }
+
+@container concept-map (max-width: 560px) {
+  .concept-panel { position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: min(320px, 100% - 16px); box-shadow: var(--shadow-2); }
+}

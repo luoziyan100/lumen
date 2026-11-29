@@ -1,7 +1,7 @@
 /**
  * [INPUT]: native messages (feed's messageRole/messageText), MODEL_TEXT's question format and its READING_PLACE line, widget-params' widgetTitleOf, the service error catalog
  * [OUTPUT]: prose (a prose block's shown text and its bold, code and formula marks; a formula keeps its `$…$` source in the shown text, so quotes carry the TeX), wholeMath (a range widened so it never cuts a formula), askText / askWidgetText / askStepText / parseAsk (a reading question and back; a widget or half-step question's quote keeps its two lines), stepQuote / stepUnknownOf (a half-step question's two program lines and back), asksOf (each question with the assistant reply that followed it), readingAsks (the questions of one reading: about its sentences, its widgets or its half-step; a half-step question never becomes a footprint), footprintRanges (where a quote stands exactly in a paragraph),
- *           sentences / likeness / placeFootprints (every sentence question's place: exact, edited on the closest sentence of its block or section, or at a block's edge; never dropped), readingSignal (completed reading_write / reading_insert / reading_patch / reading_step calls, the refresh signal), latestReadingWrite (the current turn's latest completed reading write's callId/itemId for auto-focus), answered (a request has an assistant message after it), sendErrorText (a native send refusal in the UI language)
+ *           sentences / likeness / placeFootprints (every sentence question's place: exact, edited on the closest sentence of its block or section, or at a block's edge; never dropped), readingSignal (completed reading_write / reading_insert / reading_patch / reading_step calls, the refresh signal), toolSignal (the same completed-call ids for any tool set; the concept map refreshes on concept_write), latestReadingWrite (the current turn's latest completed reading write's callId/itemId for auto-focus), answered (a request has an assistant message after it), sendErrorText (a native send refusal in the UI language)
  * [POS]: pure helpers behind the Reading view. Footprints are not stored anywhere: they are rebuilt from the conversation's own messages, so a reload or another device
  *        shows the same underlines and nothing new is persisted
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -249,10 +249,12 @@ function record(value: unknown): Record<string, unknown> {
 const READING_WRITES = new Set(['reading_write', 'reading_insert', 'reading_patch', 'reading_step'])
 
 /** The ids of completed reading_write, reading_insert and reading_patch calls: a new id means a section or block landed or changed, so the view refetches (no second event protocol). */
-export function readingSignal(messages: MastraDBMessage[]): string {
+export function readingSignal(messages: MastraDBMessage[]): string { return toolSignal(messages, READING_WRITES) }
+
+export function toolSignal(messages: MastraDBMessage[], tools: ReadonlySet<string>): string {
   const done: string[] = []
   for (const message of messages) for (const part of message.content.parts) {
-    if (part.type !== 'tool-invocation' || !READING_WRITES.has(part.toolInvocation.toolName) || !('result' in part.toolInvocation)) continue
+    if (part.type !== 'tool-invocation' || !tools.has(part.toolInvocation.toolName) || !('result' in part.toolInvocation)) continue
     if (!record(part.toolInvocation.result).error) done.push(part.toolInvocation.toolCallId)
   }
   return done.join(',')
