@@ -8,6 +8,7 @@ mod locale;
 mod mastra;
 mod files;
 mod skills;
+mod visual;
 mod sprite;
 mod sprite_model;
 #[cfg(debug_assertions)]
@@ -119,7 +120,7 @@ fn main() {
             sprite_trace::record_sprite_trace,
             sprite::set_desktop_sprite_enabled, sprite::sprite_ready, sprite::sprite_action, sprite::show_sprite_menu,
             mastra::refresh_mastra_connection, mastra::save_diagnostic_file, mastra::save_workspace_file,
-            files::open_workspace_file, files::open_library_item, skills::pick_skill_package
+            files::open_workspace_file, files::open_library_item, skills::pick_skill_package, visual::visual_snapshot
         ])
         .register_uri_scheme_protocol("lumenwidget", |ctx, request| {
             let path = request.uri().path().trim_start_matches('/');
@@ -140,6 +141,7 @@ fn main() {
                     .unwrap(),
             }
         })
+        .register_uri_scheme_protocol("lumenvisual", |ctx, request| visual::serve(ctx.app_handle(), request.uri().path()))
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), PageLoadEvent::Started) { mastra::page_load(&webview, payload.url()); }
         })
@@ -164,7 +166,7 @@ fn main() {
                 .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
                 .min_inner_size(720.0, 480.0)
                 .disable_drag_drop_handler()
-                .on_navigation(mastra::trusted_origin)
+                .on_navigation(|url| mastra::trusted_origin(url) || visual::receiver(url))
                 .initialization_script(&script)
                 .build()?;
             sprite::setup(app)?;

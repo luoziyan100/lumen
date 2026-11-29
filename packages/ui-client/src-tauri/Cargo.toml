@@ -19,8 +19,11 @@ reqwest = { version = "0.13.4", default-features = false, features = ["json"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # 版本沿用 Tauri 已解析的依赖；只桥接它未暴露的原生窗口通知。
 objc2 = "=0.6.4"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSNotification", "NSObject", "NSString"] }
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSWindow"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSNotification", "NSObject", "NSString", "NSData", "NSDictionary", "NSError", "NSGeometry", "objc2-core-foundation"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSWindow", "NSImage", "NSImageRep", "NSBitmapImageRep"] }
+# 可视化的「看」：WKWebView.takeSnapshot 截中栏 iframe 所在矩形；两者已由 wry 解析进锁文件，只钉版本、开最少特性。
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKSnapshotConfiguration"] }
+block2 = "=0.6.2"
 
 [[bin]]
 # tauri:dev 直接跑此二进制——macOS Dock 气泡用进程文件名;勿再用 lumen-ui(会显示成 Lumen UI)

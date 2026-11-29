@@ -1,6 +1,6 @@
 /**
  * [INPUT]: the full application Controller and the model HTTP fixture
- * [OUTPUT]: the main agent's actual system prompt carries the full drawing contract (closed nodes first/branching/subgraph-end/sequence/scale/semantic classes, no colors) and the board-scratch-paper beliefs plus the board and sediment tools (2026-11-19 co-drawn canvas: the AI judges what to draw, erasing the user's strokes is explained and restorable, the retired block rules are gone; delete tics only), the reading belief (short answers about one sentence, no board unless asked, no quizzing, quotes are not the user's words) and reading_write titles without ordinals, the reading_patch line (read the block with reading_view({ itemId, blockId }) first; whole-section changes stay with reading_write); the widget beliefs (one core mechanism, own section after section 1, guess first / look directly) stay while how to write a widget is only 「先调 reading_widget_guide」; the half-step belief (L2: one concrete unknown in the material, no menu questions) and the reading_step tool name (L3); the concept-map belief (L2: register after each section, reuse first, findings ride on mentions, nothing before section 1) and the concept_view/concept_write lines (L3); the persona always says 「用户」
+ * [OUTPUT]: the main agent's actual system prompt carries the full drawing contract (closed nodes first/branching/subgraph-end/sequence/scale/semantic classes, no colors) and the board-scratch-paper beliefs plus the board and sediment tools (2026-11-19 co-drawn canvas: the AI judges what to draw, erasing the user's strokes is explained and restorable, the retired block rules are gone; delete tics only), the reading belief (short answers about one sentence, no board unless asked, no quizzing, quotes are not the user's words) and reading_write titles without ordinals, the reading_patch line (read the block with reading_view({ itemId, blockId }) first; whole-section changes stay with reading_write); the widget beliefs (one core mechanism, own section after section 1, guess first / look directly) stay while how to write a widget is only 「先调 reading_widget_guide」; the half-step belief (L2: one concrete unknown in the material, no menu questions) and the reading_step tool name (L3); the concept-map belief (L2: register after each section, reuse first, findings ride on mentions, nothing before section 1) and the concept_view/concept_write lines (L3); the visual belief (L2, ≤400 characters: only when the user asks, guide first, one through-line picture, guess before reveal, hands change data or mechanism, numbers sourced, look at each version's screenshot) and the visual_guide/visual_write/visual_look lines (L3); the persona always says 「用户」
  * [POS]: a mirror regression of the drawing rules and the UI host's color decisions (ui-client mermaidTheme); the rules only persuade — rendering still has its own guardrails
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -56,6 +56,17 @@ test('半步（2026-11-26）：L2 写半步的信念与理由，L3 列 reading_s
 test('概念图（2026-11-29）：L2 写每节登记、先查重、发现挂在出现上、第 1 节之前不登记，L3 列两个工具', () => {
   for (const belief of ['知识有来路', '每写完一节，把这一节真正用到的概念登记进概念图', '先查重，能复用就复用', '这篇自己的结论挂在概念的出现上，当发现', '第 1 节落地之前不登记',
     'concept_view({ query?, conceptId? })', 'concept_write({ concepts?, mentions?, edges? })']) {
+    assert.ok(RESEARCH_PERSONA.includes(belief), belief)
+  }
+  assert.ok(RESEARCH_PERSONA.includes('第一节要快'), 'the section-1-fast sentence stays')
+})
+
+test('可视化（2026-11-29）：L2 一段信念净增不超过 400 字，L3 列三个工具', () => {
+  const start = RESEARCH_PERSONA.indexOf('## 做可视化'), end = RESEARCH_PERSONA.indexOf('## ', start + 3)
+  assert.ok(start > 0 && end > start, 'the L2 section exists')
+  assert.ok(RESEARCH_PERSONA.slice(start, end).trim().length <= 400, `${RESEARCH_PERSONA.slice(start, end).trim().length} characters`)
+  for (const belief of ['只在用户点「做可视化」或明说要的时候做', '先读 visual_guide', '找一个贯穿整篇的画面', '先请用户猜，再揭晓', '亲手操弄要能改数据或干预机制', '只转视角、缩放不算',
+    '要么钉原文页码，要么来自 run_code 的真实计算，要么明标示意', '每写一版就调 visual_look，亲眼看截图', 'visual_guide()', 'visual_write({ itemId, title, html, files?, sealedFiles?, answers? })', 'visual_look({ itemId })']) {
     assert.ok(RESEARCH_PERSONA.includes(belief), belief)
   }
   assert.ok(RESEARCH_PERSONA.includes('第一节要快'), 'the section-1-fast sentence stays')

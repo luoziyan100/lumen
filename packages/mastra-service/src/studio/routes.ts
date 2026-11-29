@@ -1,7 +1,7 @@
 /**
- * [INPUT]: Hono, zod, the studio stores (sediment included), the research network, the native running/waiting projection and the idle guard archiving waits on
+ * [INPUT]: Hono, zod, the studio stores (sediment included), visual-routes (mounted as is), the research network, the native running/waiting projection and the idle guard archiving waits on
  * [OUTPUT]: studioRoutes: topics; readings (the topic's list and one material's reading with its half-step, ETag-tagged; the user's only write is dismissing the half-step; opening one is recorded in reading_opens, an accepted question about one in reading_asks (with its block id when it has one));
- *           the global concept map (GET /concepts: every node with a mention and the edges between them with depth computed from those two records and the sources, never from conversation text (R25), narrowed to a topic or a material by query, ETag-tagged; GET /concepts/:id one node whole;
+ *           the global concept map (GET /concepts: every node with a mention and the edges between them with depth computed from those two records and the sources, never from conversation text (R25), narrowed to a topic or a material by query, ETag-tagged; GET /concepts/:id one node whole; the visual routes of visual-routes.ts (bets, rollback, looks);
  *           PATCH renames it as the user's name; DELETE removes it with its mentions and edges and tombstones its names — the AI writes only through concept_write); usage (H7: open / first_action rows); sheets (ETag-tagged; the list carries the user's selection and the running turn's target; storing the selection; the ＋ sheet becomes the selection; the user deletes one, R17); the canvas (the scene by ETag, the user's save, the app's commit of an AI op, restore/dismiss of AI erasures, the viewport, image files, the latest glance, which sheet holds an element); sediment entries create/list/edit/delete with offer confirm/dismiss (R13: user HTTP only) and per-sheet invites; the library upload/link routes (arXiv links fetch the PDF), originals and their on-disk location (for the native "open in system" check); topic references
  * [POS]: the product routes behind auth; the user draws through the canvas routes, the AI only through board tools (R4) — an op commit only carries what the app laid out for that op, and the store re-checks the AI's rules; and no reading-write route — readings and half-steps only through the AI's tools, the user only dismisses a half-step; sheet deletion lives only here, the AI has no such tool (R17); so does sediment entry text (S2)
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -15,6 +15,7 @@ import { errorBody } from '../http/error-codes.ts'
 import type { Studio } from './studio.ts'
 import type { Topic } from './types.ts'
 import { USAGE_KINDS } from './usage.ts'
+import { visualRoutes } from './visual-routes.ts'
 
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
 const title = z.string().trim().min(1).max(200)
@@ -233,6 +234,8 @@ export function studioRoutes(options: { studio: Studio; http: ResearchHttp; acti
     if (!usageEvents.readingAsked(topicId, itemId, blockId ?? null)) throw new StudioError('这份材料在这个主题里还没有解读', 404, 'reading.not_found', { itemId })
     return c.body(null, 204)
   })
+
+  app.route('/', visualRoutes(options.studio))
 
   app.get('/concepts', c => {
     const filter = conceptFilter.parse(c.req.query())

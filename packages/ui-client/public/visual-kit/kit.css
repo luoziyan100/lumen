@@ -1,0 +1,180 @@
+/*
+ * [INPUT]: 宿主首帧注入的 --lm-* 变量（host/theme.mjs）
+ * [OUTPUT]: 页面底座与壳子四档版式（wide / mid / narrow / tiny，由 shell.js 写 data-size）；各组件样式：读法栏与折叠、轻打赌、出处钉、推断/示意上标、依据框、画面内控件、悬停层、参数、步进条、坐标图、3D 标签
+ * [POS]: 由 serve.mjs 自动注入每个沙箱页面；只用变量取色，明暗切换不重载页面
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--lm-paper); color: var(--lm-ink); font: 13px/1.55 var(--lm-sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+.lm-mono { font-family: var(--lm-mono); }
+.lm-grow { flex: 1; }
+.lm-muted { color: var(--lm-ink-2); }
+/* 推断与示意：正文照常，只跟一个常显的浅色小上标；不是胶囊 */
+.lm-mark { font-size: 9.5px; font-weight: 500; margin-left: 2px; letter-spacing: .02em; vertical-align: super; line-height: 0; }
+.lm-infer > .lm-mark { color: var(--lm-violet); }
+.lm-illus > .lm-mark { color: var(--lm-ink-3); }
+
+/* ---- 壳子：读法槽 | 主画面（含底槽） | 题目槽；档位由 shell.js 按容器尺寸写在 data-size ---- */
+.lm-shell { min-height: 100vh; }
+.lm-side { overflow: auto; padding: 14px 16px 24px; background: var(--lm-paper); }
+.lm-main { position: relative; min-width: 0; padding: 12px 16px 14px; }
+.lm-asks { min-width: 0; padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+.lm-pin { display: flex; flex-direction: column; gap: 8px; background: var(--lm-paper); }
+.lm-stage { position: relative; min-height: 0; }
+.lm-fit { transform-origin: top center; }
+.lm-dock { flex: none; }
+.lm-side-toggle { float: right; margin-left: 8px; }
+.lm-shell[data-size=wide][data-side=open] .lm-side-toggle { display: none; }
+.lm-shell[data-size=wide], .lm-shell[data-size=mid] { height: 100vh; display: grid; overflow: hidden; }
+.lm-shell[data-size=wide] { grid-template-columns: 232px minmax(0, 1fr) 332px; }
+.lm-shell[data-size=wide][data-side=closed] { grid-template-columns: 0 minmax(0, 1fr) min(332px, 28vw); }
+.lm-shell[data-size=wide][data-side=closed] > .lm-side { visibility: hidden; padding: 0; }
+.lm-shell[data-size=mid] { grid-template-columns: minmax(0, 1fr) min(316px, 29vw); }
+.lm-shell[data-size=wide] > .lm-side { border-right: 1px solid var(--lm-line); }
+.lm-shell[data-size=wide] > .lm-main, .lm-shell[data-size=mid] > .lm-main { display: flex; flex-direction: column; overflow: auto; }
+.lm-shell[data-size=wide] > .lm-asks, .lm-shell[data-size=mid] > .lm-asks { overflow: auto; border-left: 1px solid var(--lm-line); }
+/* 抽屉：mid / narrow / tiny 档读法槽收起，打开时盖在左侧 */
+.lm-shell:not([data-size=wide]) > .lm-side { position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); border-right: 1px solid var(--lm-line); box-shadow: var(--lm-shadow); }
+.lm-shell:not([data-size=wide])[data-side=closed] > .lm-side { display: none; }
+/* 单列：narrow 贴顶，tiny 不贴顶 */
+.lm-shell[data-size=narrow], .lm-shell[data-size=tiny] { display: block; }
+.lm-shell[data-size=narrow] .lm-asks, .lm-shell[data-size=tiny] .lm-asks { padding: 10px 0 18px; }
+.lm-shell[data-size=narrow][data-sticky=on] .lm-pin { position: sticky; top: 0; z-index: 5; padding-bottom: 6px; border-bottom: 1px solid var(--lm-line); }
+.lm-stage-note { position: absolute; right: 6px; top: 6px; z-index: 6; max-width: 70%; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  background: color-mix(in srgb, var(--lm-panel) 94%, transparent); border: 1px solid var(--lm-line); }
+.lm-stage-note.is-right { color: var(--lm-green); }
+.lm-stage-note.is-wrong { color: var(--lm-red); }
+.lm-shell:not([data-size=tiny]) .lm-stage-note { display: none; }
+.lm-title { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.lm-sub { margin: 0 0 12px; color: var(--lm-ink-2); }
+.lm-card { background: var(--lm-panel); border: 1px solid var(--lm-line); border-radius: 8px; padding: 12px 14px; }
+.lm-btn { height: 26px; padding: 0 10px; border: 1px solid var(--lm-line); border-radius: 6px; background: var(--lm-panel); cursor: pointer; white-space: nowrap; }
+.lm-btn:hover:not(:disabled) { border-color: var(--lm-ink-3); }
+.lm-btn:disabled { opacity: .45; cursor: default; }
+.lm-btn-primary { background: var(--lm-accent); border-color: var(--lm-accent); color: #fff; }
+.lm-chip { display: inline-block; white-space: nowrap; flex: none; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--lm-accent-soft); color: var(--lm-accent); font-weight: 600; }
+.lm-seg { display: inline-flex; border: 1px solid var(--lm-line); border-radius: 6px; overflow: hidden; }
+.lm-seg button { border: 0; background: var(--lm-panel); padding: 2px 8px; cursor: pointer; }
+.lm-seg button + button { border-left: 1px solid var(--lm-line); }
+.lm-seg button[aria-pressed=true] { background: var(--lm-ink); color: var(--lm-paper); }
+
+/* ---- 读法栏 ---- */
+.lm-legend h3 { margin: 0 0 8px; font-size: 14px; }
+.lm-legend h4 { margin: 14px 0 6px; font-size: 12px; color: var(--lm-ink); }
+.lm-legend-row { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: start; margin: 6px 0; }
+.lm-glyph { display: flex; justify-content: center; padding-top: 3px; }
+.lm-glyph-text { font: 11px var(--lm-mono); border: 1px solid var(--lm-line); border-radius: 4px; padding: 0 4px; }
+.lm-legend-text { color: var(--lm-ink-2); font-size: 12.5px; }
+.lm-legend-text b { color: var(--lm-ink); font-weight: 600; }
+
+/* ---- 出处钉与悬停层：静止时与正文无异，悬停或聚焦才露出来 ---- */
+.lm-pinned { cursor: pointer; text-underline-offset: 3px; outline: none; }
+.lm-pinned:hover, .lm-pinned:focus-visible { text-decoration: underline dotted var(--lm-accent); }
+.lm-data { cursor: help; text-underline-offset: 3px; }
+.lm-data:hover { text-decoration: underline dotted var(--lm-blue); }
+.lm-plot.lm-data, .lm-scene3d.lm-data { text-decoration: none; }
+
+/* ---- 「依据」开着：叠层上的来路框，不动页面排版 ---- */
+.lm-basis { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+.lm-basis-box { position: fixed; border: 1px dashed var(--lm-accent); border-radius: 3px; }
+.lm-basis-chip { position: fixed; font: 600 8px/9px var(--lm-mono); padding: 0 2px; border-radius: 2px; background: var(--lm-accent); color: var(--lm-paper); white-space: nowrap; }
+.lm-basis-box.is-data, .lm-basis-box.is-calc { border-color: var(--lm-blue); }
+.lm-basis-chip.is-data, .lm-basis-chip.is-calc { background: var(--lm-blue); }
+.lm-basis-box.is-infer { border-color: var(--lm-violet); }
+.lm-basis-chip.is-infer { background: var(--lm-violet); }
+.lm-basis-box.is-illus { border-color: var(--lm-ink-3); }
+.lm-basis-chip.is-illus { background: var(--lm-ink-3); }
+
+/* ---- 画面内控件 ---- */
+.lm-handle-drag { cursor: grab; touch-action: none; }
+.lm-handle-drag:active { cursor: grabbing; }
+.lm-handle-tap { cursor: pointer; }
+[data-handle]:focus-visible { outline: 2px solid var(--lm-accent); outline-offset: 2px; }
+
+/* ---- 折起的长说明 ---- */
+.lm-fold { margin: 10px 0 0; border-top: 1px solid var(--lm-line); padding-top: 8px; }
+.lm-fold summary { cursor: pointer; font-size: 12px; color: var(--lm-ink-2); list-style: none; }
+.lm-fold summary::before { content: '▸ '; color: var(--lm-ink-3); }
+.lm-fold[open] summary::before { content: '▾ '; }
+.lm-fold-body { margin-top: 6px; font-size: 12.5px; color: var(--lm-ink-2); }
+.lm-fold-body p { margin: 0 0 8px; }
+.lm-tip { position: fixed; z-index: 50; max-width: 380px; padding: 8px 10px; border-radius: 6px; background: var(--lm-ink); color: var(--lm-paper); font-size: 12px; box-shadow: var(--lm-shadow); pointer-events: none; }
+.lm-tip-k { font-weight: 600; margin-bottom: 2px; }
+.lm-tip-q { opacity: .9; }
+.lm-tip-hint { opacity: .6; margin-top: 4px; font-size: 11px; }
+.lm-tip-pre { margin: 0; white-space: pre-wrap; font: 11px/1.45 var(--lm-mono); }
+
+/* ---- 预测锁 ---- */
+.lm-predict { background: var(--lm-panel); border: 1px solid var(--lm-accent); border-radius: 8px; padding: 10px 12px; }
+.lm-predict-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; line-height: 1.5; }
+.lm-predict-q { font-weight: 500; }
+.lm-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+.lm-choice button { text-align: left; padding: 5px 10px; border: 1px solid var(--lm-line); border-radius: 6px; background: var(--lm-paper); cursor: pointer; }
+.lm-choice button:hover:not(:disabled) { border-color: var(--lm-accent); }
+.lm-choice button:disabled { cursor: default; color: var(--lm-ink-2); }
+.lm-choice button:disabled[aria-pressed=true] { color: var(--lm-ink); }
+.lm-choice button[aria-pressed=true] { border-color: var(--lm-accent); background: var(--lm-accent-soft); }
+.lm-choice button.is-answer { border-color: var(--lm-green); box-shadow: inset 3px 0 0 var(--lm-green); }
+.lm-value { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+.lm-value input { width: 100%; accent-color: var(--lm-accent); }
+.lm-value output { font: 600 13px var(--lm-mono); min-width: 70px; text-align: right; }
+.lm-value-ends { grid-column: 1; display: flex; justify-content: space-between; font: 10px var(--lm-mono); color: var(--lm-ink-3); }
+.lm-curve { width: 100%; max-width: 340px; touch-action: none; cursor: crosshair; display: block; }
+.lm-curve.is-locked { cursor: default; }
+.lm-shell[data-size=narrow] .lm-curve, .lm-shell[data-size=tiny] .lm-curve { max-width: 260px; }
+.lm-curve-bg { fill: var(--lm-paper); stroke: var(--lm-line); }
+.lm-curve-guess { stroke: var(--lm-accent); stroke-width: 2.5; stroke-dasharray: 5 3; }
+.lm-curve-answer { stroke: var(--lm-ink); stroke-width: 2; }
+.lm-curve-hint { fill: var(--lm-ink-3); font-size: 12px; }
+.lm-curve-ylabel { font-size: 11px; color: var(--lm-ink-2); margin-bottom: 2px; }
+.lm-axis-t { fill: var(--lm-ink-3); font: 10px var(--lm-mono); }
+.lm-axis-label { fill: var(--lm-ink-2); font-size: 11px; }
+.lm-predict-result { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: var(--lm-sunk); }
+.lm-predict-result.is-right .lm-predict-verdict { color: var(--lm-green); }
+.lm-predict-result.is-wrong .lm-predict-verdict { color: var(--lm-red); }
+.lm-predict-verdict { font-weight: 600; }
+.lm-predict-why { color: var(--lm-ink-2); margin-top: 4px; }
+
+/* ---- 参数 ---- */
+.lm-params { display: flex; flex-direction: column; gap: 8px; }
+.lm-param { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.lm-param-label { grid-column: 1 / -1; font-size: 12px; color: var(--lm-ink-2); }
+.lm-param input[type=range] { width: 100%; accent-color: var(--lm-accent); }
+.lm-param output { font: 600 12px var(--lm-mono); min-width: 54px; text-align: right; }
+.lm-param-toggle { grid-template-columns: auto 1fr; }
+.lm-param-toggle .lm-param-label { grid-column: 2; }
+
+/* ---- 步进条 ---- */
+.lm-stepper { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--lm-line); border-radius: 8px; background: var(--lm-panel); }
+.lm-stepper input { flex: 1; min-width: 80px; accent-color: var(--lm-accent); }
+.lm-stepper .lm-play { background: var(--lm-accent); border-color: var(--lm-accent); color: #fff; min-width: 34px; }
+.lm-step-label { font-size: 12px; min-width: 160px; }
+
+/* ---- 坐标图与 3D ---- */
+.lm-plot { position: relative; width: 100%; min-width: 0; overflow: hidden; }
+.lm-plot-svg { display: block; }
+.lm-tick { fill: var(--lm-ink-3); font: 10px var(--lm-mono); }
+.lm-label-svg { font-size: 11.5px; font-weight: 500; paint-order: stroke; stroke: var(--lm-paper); stroke-width: 3px; }
+.lm-scene3d { position: relative; overflow: hidden; min-width: 0; }
+.lm-scene3d-canvas, .lm-scene3d-labels { position: absolute; inset: 0; }
+.lm-scene3d-labels { pointer-events: none; }
+.lm-scene3d-leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lm-scene3d-leaders line { stroke: var(--lm-ink-3); stroke-width: 1; }
+.lm-label-3d { position: absolute; left: 0; top: 0; font: 11px var(--lm-mono); white-space: nowrap; padding: 1px 4px; border-radius: 3px; background: color-mix(in srgb, var(--lm-paper) 80%, transparent); }
+
+/* ---- 题目槽：一次展开一道，其余收成一行 ---- */
+.lm-predict.is-folded { padding: 6px 10px; border-color: var(--lm-line); cursor: pointer; }
+.lm-predict.is-folded .lm-predict-head { margin: 0; }
+.lm-predict.is-folded .lm-predict-q { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.lm-predict.is-folded .lm-predict-body, .lm-predict.is-folded .lm-predict-result { display: none; }
+.lm-predict.is-folded:hover { border-color: var(--lm-accent); }
+
+/* ---- 对比条：数值紧贴条尾 ---- */
+.lm-bars { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; font: 12px var(--lm-mono); }
+.lm-bars-k { font-weight: 600; }
+.lm-bars-track { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lm-bars-bar { flex: none; height: 10px; min-width: 2px; border-radius: 2px; background: var(--lm-ink-3); }
+.lm-bars-bar.is-top { background: var(--lm-accent); }
+.lm-bars-v { flex: none; color: var(--lm-ink-2); }

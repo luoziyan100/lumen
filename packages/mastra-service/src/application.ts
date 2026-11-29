@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Mastra Controller/Memory/Workspace, the studio stores (topics/library), reading-question's userWords (a reading question's quote is not the user's), user roles/skill roots, the native step guard and the isolated diagnostics evaluation
- * [OUTPUT]: createApplication: isolated storage, the main agent's tools (board, sediment, reading and concept tools on one trusted writer; the concept tools read the topic's messages from memory through topicMessages, newest first, only to check a user or ai quote in concept_write), the session/background activity projection, the global specialist group, parent/child budgets and specialist continuation, diagnostics and the drained close; the board's per-run target (R16) takes the selection at run start, survives suspension and shutdown, and releases when the run truly ends; a specialist's board_view looks and never captures; with vision the target sheet's latest glance rides each provider request and board_look waits for a fresh one
+ * [OUTPUT]: createApplication: isolated storage, the main agent's tools (board, sediment, reading, concept and visual tools on one trusted writer; the visual tools read run_code outputs from the topic workspace and the screenshot of visual_look rides the next request once, chained after the glance under the same vision gate; the concept tools read the topic's messages from memory through topicMessages, newest first, only to check a user or ai quote in concept_write), the session/background activity projection, the global specialist group, parent/child budgets and specialist continuation, diagnostics and the drained close; the board's per-run target (R16) takes the selection at run start, survives suspension and shutdown, and releases when the run truly ends; a specialist's board_view looks and never captures; with vision the target sheet's latest glance rides each provider request and board_look waits for a fresh one
  * [POS]: the application composition root; one native execution chain with topicId:taskId identities. Conversations of a topic share one topic workspace (cached per topic, destroyed once at close), and materials are reached only through the reference list
  *        The main agent sets durable: false: Mastra 1.83+ turns resumable streams on for agents registered on Mastra, and Lumen keeps catching up from persisted history after an SSE drop. Its output chain ends with the output-limit translation (run.output_limit)
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -37,6 +37,7 @@ import { createSedimentTools, plainText } from './studio/sediment-tools.ts'
 import { userWords } from './studio/reading-question.ts'
 import { createConceptTools, type TopicMessages } from './studio/concept-tools.ts'
 import { createReadingTools } from './studio/reading-tools.ts'
+import { chainProcessors, createVisualTools } from './studio/visual-tools.ts'
 import { StudioError } from './studio/errors.ts'
 import { createExecutionTools } from './execution/tools.ts'
 import { ALWAYS_ALLOWED_TOOLS, toolCategory } from './permissions.ts'
@@ -164,6 +165,16 @@ export async function createApplication(options: ApplicationOptions) {
     return found.sort((a, b) => b.at - a.at).map(({ at: _at, ...message }) => message)
   }
   const conceptTools = createConceptTools(studio, materials, boardWriter, topicMessages)
+  // -------- Visuals: data files come from run_code runs in the topic workspace; the screenshot of visual_look rides the next request once, behind the same vision gate as the glance --------
+  const visuals = createVisualTools(studio, materials, boardWriter, context => {
+    const filesystem = bound.get(ownerOf(context))?.filesystem
+    if (!(filesystem instanceof LocalFilesystem)) throw new Error('Topic local filesystem is required')
+    return filesystem.basePath
+  }, context => {
+    const owner = context?.requestContext?.get<'controller', AgentControllerRequestContext>('controller')
+    return owner?.resourceId && bound.has(owner.resourceId) ? owner.resourceId : null
+  })
+  const eyes = chainProcessors('lumen-eyes', glanceProcessor, visuals.processor)
   const researchTools = { ...createPaperTools(http, options.research?.openAlexKey), ...createWebTools(http, options.research?.tavilyKey, materials.intake), extract_pdf: createPdfTool(http, materials.intake) }
   function skillsFor(topic: string) {
     const topicId = safeId(topic)
@@ -255,10 +266,10 @@ export async function createApplication(options: ApplicationOptions) {
     memory,
     tools: ({ requestContext }) => {
       const settings = settingsFor(requestContext)
-      return modelTools(settings, { ...researchTools, ...skillTools, ...memoryTools, ...materialTools, ...boardTools, ...(settings?.vision !== 'off' ? lookTools : {}), ...sedimentTools, ...readingTools, ...conceptTools, ...executionTools, ...ingestionTools, ...historyTools })
+      return modelTools(settings, { ...researchTools, ...skillTools, ...memoryTools, ...materialTools, ...boardTools, ...(settings?.vision !== 'off' ? lookTools : {}), ...sedimentTools, ...readingTools, ...conceptTools, ...visuals.tools, ...executionTools, ...ingestionTools, ...historyTools })
     },
     agents: async () => (await specialists.get()).agents,
-    inputProcessors: ({ requestContext }) => [budget.inputProcessor, ...createInputProcessors(settingsFor(requestContext), imageProcessor, glanceProcessor), familyBudget.inputProcessor],
+    inputProcessors: ({ requestContext }) => [budget.inputProcessor, ...createInputProcessors(settingsFor(requestContext), imageProcessor, eyes), familyBudget.inputProcessor],
     outputProcessors: [familyBudget.outputProcessor, createEmptyActionProcessor(), createOutputLimitProcessor()], maxProcessorRetries: 1,
     defaultOptions: { delegation: specialists.delegation },
     backgroundTasks: specialists.backgroundTasks, durable: false,

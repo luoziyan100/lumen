@@ -1,7 +1,7 @@
 /**
  * [INPUT]: node:vm's Script (compile only, never run), zod, studio/errors's StudioError, studio/types's WidgetParam union
  * [OUTPUT]: WIDGET_PARAM_LIMITS, widgetParamInput (the structural shape of one declared parameter), normalizeParams (the per-item caps on a widget's params),
- *           checkWidgetHtml (the static self-check of a widget's html before it is stored)
+ *           checkWidgetHtml (the static self-check of a widget's html before it is stored), remoteLoad (the first remote load in html, also used by visual-check.ts)
  * [POS]: the widget half of reading.ts's normalizeBlock. A reading widget declares its controls as params and the desktop draws them (P1); the html is checked here
  *        without executing a line: classic inline scripts compile under vm.Script, module scripts, remote loads (src, <link href>, CSS url()) and network APIs are refused
  *        (the receiver's CSP blocks them anyway, so the person would see a blank widget) while an <a href> to the web passes (the receiver hands its click to the host),
@@ -76,10 +76,16 @@ function isLink(html: string, match: RegExpExecArray) {
   return TAG_NAME.exec(html.slice(html.lastIndexOf('<', match.index)))?.[1]?.toLowerCase() === 'a'
 }
 
+/** The first remote load in html (src, <link href>, CSS url()), an <a href> excepted; shared with the visual check. */
+export function remoteLoad(html: string): string | null {
+  const remote = [...html.matchAll(REMOTE)].find(match => !isLink(html, match))
+  return remote ? (remote[2] ?? remote[3])! : null
+}
+
 /** The static self-check of a widget's html (compile, never execute). `declared` says whether the block declares params. */
 export function checkWidgetHtml(html: string, n: number, declared: boolean) {
-  const remote = [...html.matchAll(REMOTE)].find(match => !isLink(html, match))
-  if (remote) refuse(n, `引用了外网地址「${(remote[2] ?? remote[3])!.slice(0, 80)}」；小实验不能联网，把图片、字体、样式或脚本内联进 html，或者删掉（<a href> 链接可以保留）`)
+  const remote = remoteLoad(html)
+  if (remote) refuse(n, `引用了外网地址「${remote.slice(0, 80)}」；小实验不能联网，把图片、字体、样式或脚本内联进 html，或者删掉（<a href> 链接可以保留）`)
   const code: string[] = []
   let k = 0
   for (const [, attrs, body] of html.matchAll(SCRIPT)) {

@@ -12,6 +12,7 @@ import { lstatSync, openSync, fstatSync, readSync, closeSync, constants, cpSync,
 import { homedir } from 'node:os'
 import * as path from 'node:path'
 import { widgetReceiverPlugin } from './scripts/vite-widget-receiver'
+import { visualKitPlugin } from './scripts/vite-visual-kit'
 
 // --- 开发页面每次加载读取私有发现；生产桌面身份由原生层注入 ---
 function readConnection() {
@@ -53,7 +54,7 @@ function injectCsp(): Plugin {
     "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
     "object-src 'none'",
     "base-uri 'self'",
-    "frame-src 'self'", // widget receiver 同源页(非 srcdoc,避开父 script-src 继承)
+    "frame-src 'self' lumenvisual:", // widget receiver 同源页(非 srcdoc,避开父 script-src 继承);可视化接收页走 lumenvisual 源
     "frame-ancestors 'none'", // 防点击劫持(反代 HTTP header 里真正生效)
   ].join('; ')
   return {
@@ -112,7 +113,7 @@ function stripExcalidrawEsmFallback(): Plugin {
 const designSystemRoot = fileURLToPath(new URL('.', import.meta.resolve('yan-design-system/tokens.css'))).replace(/\/css\/$/, '')
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), injectMastraConnection(), injectCsp(), widgetReceiverPlugin(), serveExcalidrawFonts(), stripExcalidrawEsmFallback()],
+  plugins: [react(), tailwindcss(), injectMastraConnection(), injectCsp(), widgetReceiverPlugin(), visualKitPlugin(), serveExcalidrawFonts(), stripExcalidrawEsmFallback()],
   clearScreen: false,
   server: { port: 5180, strictPort: true, fs: { allow: [searchForWorkspaceRoot(process.cwd()), designSystemRoot] } },
   // 白板按需加载 Excalidraw；不预先列入，开发服务会在第一次打开白板时发现新依赖、重新优化并整页重载
