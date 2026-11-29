@@ -3,7 +3,7 @@
  * [OUTPUT]: openStudioDb: catalog.sqlite tables for topics/library/references/sheets/blocks/versions, the user's selected sheet (sheet_selection) and each run's write target (run_targets),
  *           the co-drawn canvas (elements, files, pending AI ops, erasures, snapshots, viewports, the latest glance; blocks/sheet_versions are kept but no longer written),
  *           the sediment tables (entries/revisions/evidence links/offers/per-sheet invites), the global speech_habits, the readings/reading_sections pair with each reading's half-step (reading_steps: one row per reading, the latest replaces, dismissal stamps dismissed_at and keeps the row, answer_at is JSON {page} or {blockId}), the usage_events measurement rows (kind open/first_action, topic, time; never text), reading_opens (which reading the user opened, when; the concept map's 「读过」) and reading_asks (an accepted reading question: which reading, which block when it has one, when; never its text; the concept map's 「问过」), both kept apart from usage_events so that baseline stays untouched,
- *           the global concept map (concepts with name_by, concept_names: every normalized name and alias, globally unique, dying with its concept; concept_mentions cascading from the topic and the library item; concept_edges cascading from both ends; concept_tombstones: names the user deleted) and the R20 pending_deletions journal — all additive, no legacy column migrations; older libraries get
+ *           the global concept map (concepts with name_by, concept_names: every normalized name and alias, globally unique, dying with its concept; concept_mentions cascading from the topic and the library item, with introduced (1 the paper introduced the concept, 0 it only used it, NULL not said; added on demand); concept_edges cascading from both ends; concept_tombstones: names the user deleted) and the R20 pending_deletions journal — all additive, no legacy column migrations; older libraries get
  *           missing columns on demand (only on this service-start path)
  *           schema=false only opens, never creates or adds columns, and refuses an incomplete schema (for data-only tools like backfill); schemaGaps; transaction: a synchronous immediate transaction
  * [POS]: the only place studio tables are created; shares the file with catalog/ reading cursors, never touches Mastra's mastra.sqlite
@@ -197,6 +197,7 @@ CREATE TABLE IF NOT EXISTS pending_deletions (
 // ---------------------------------------------------------------------------
 const COLUMNS: [table: string, column: string, type: string][] = [
   ['library_items', 'authors', 'TEXT'], ['library_items', 'year', 'INTEGER'], ['library_items', 'arxiv_id', 'TEXT'], ['library_items', 'title_source', 'TEXT'],
+  ['concept_mentions', 'introduced', 'INTEGER'],
 ]
 
 function migrate(db: DatabaseSync) {

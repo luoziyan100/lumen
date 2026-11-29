@@ -5,7 +5,7 @@
  *           the reading of a material (sections, mixed prose/table/diagram/widget blocks, a widget's declared WidgetParam controls, paper/inference sources) and its list summary,
  *           the reading's half-step (ReadingStep, ReadingStepAnswer) and the list's stepAt, the UsageKind literal,
  *           the global concept map (Concept, ConceptMention, ConceptEdge with its optional ConceptStep, the three-kind ConceptSource, the computed ConceptDepth, the view's ConceptGraph/ConceptNode and the panel's ConceptDetail;
- *           message ids in a source are bound by the service, never typed by the model; nameBy 'user' locks a name against the AI; a finding rides its mention and is never a node; depth is computed, never stored),
+ *           message ids in a source are bound by the service, never typed by the model; nameBy 'user' locks a name against the AI; a finding rides its mention and is never a node; a mention's introduced is the model's call — true when this paper introduced the concept, null in rows written before it existed — and a node's introducedIn lists the materials with such a mention; depth is computed, never stored),
  *           plus the BlockKind/BlockState/SedimentOrigin/ReadingBlockKind literals
  * [POS]: the pure type boundary shared by the service and the desktop; carries no database or framework objects
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -353,6 +353,7 @@ export interface ConceptMention {
   blockId: string | null
   source: ConceptSource
   finding: string | null
+  introduced: boolean | null
   createdAt: string
 }
 
@@ -378,6 +379,7 @@ export interface ConceptNode extends Concept {
   mentions: number
   topics: string[]
   items: string[]
+  introducedIn: string[]
   depth: ConceptDepth
 }
 

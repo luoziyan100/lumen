@@ -6,7 +6,10 @@
  *           a builds_on cycle, a sourced edge without a source, more than 30 entries); the tools are read and edit and the main agent's only; mentions cascade with the material and the topic;
  *           the user's delete leaves tombstones in the same transaction; topicState stays byte-identical for a topic without concepts and gains only its concept section otherwise;
  *           the concept HTTP routes answer right and wrong requests and refuse without the token; POST …/ask records an accepted reading question (204, 400, 404, 401) and cascades with the material and the topic;
- *           depth (read, asked, yours) follows a reading open, a recorded question on a mention's block (a question stored only in the conversation never counts, R25) and the user's words; the concept routes never read Memory
+ *           depth (read, asked, yours) follows a reading open, a recorded question on a mention's block (a question stored only in the conversation never counts, R25) and the user's words; the concept routes never read Memory;
+ *           a mention's introduced stores true, false and not said as 1, 0 and NULL and only true lists the material in introducedIn; the search route finds names and aliases as concept_view does;
+ *           the user's merge moves names (aliases, concept_names, no tombstone), mentions and edges, drops the self-loop, keeps one edge of a pair and kind with the sources united, makes the name the user's,
+ *           and the AI's old name then lands on the target; a merge closing a builds_on cycle (named in the refusal), into itself, into or from a missing node, or without the token changes nothing
  * [POS]: the concept map's end-to-end proof on the service side; the controllable model proves mechanism only and never stands in for real-model acceptance
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -214,5 +217,90 @@ test('concept_write: one batch, the ten refusals, tools and audience, cascades, 
     assert.deepEqual(asks(), [], 'and so did the questions')
     assert.equal(env.db.prepare('SELECT COUNT(*) AS n FROM concepts').get()!.n, 2, 'concepts stay; without a mention they are not drawn')
     assert.equal((await graph()).concepts.length, 0)
+  } finally { await env.close() }
+})
+
+test('introduced and merge: three introduced values, the user folds one node into another, the refusals leave every table unchanged', { timeout: 180000 }, async () => {
+  const env = await environment()
+  try {
+    const pdf = await env.upload('hpc.pdf', new Uint8Array(pagedPdf([PAGE_1, PAGE_2])), 'p')
+    const paper = (page: number, quote: string) => ({ kind: 'paper', itemId: pdf, page, quote })
+    const p1 = paper(1, PAGE_1[0]!), p2 = paper(1, PAGE_1[1]!), p3 = paper(2, PAGE_2[0]!), p4 = paper(2, PAGE_2[1]!)
+    const define = (name: string, aliases: string[] = []) => ({ name, aliases, definition: { text: `${name}的定义`, source: p1 } })
+    assert.match(await env.call('concept_write', {
+      concepts: [define('海马体', ['HPC']), define('Hippocampus', ['hippo']), define('认知地图'), define('眶额皮层'), define('位置编码'), define('旋转位置编码'), define('相对位置编码')],
+      mentions: [
+        { concept: '海马体', source: p1, introduced: true }, { concept: 'Hippocampus', source: p2, introduced: false }, { concept: '认知地图', source: p3 }, { concept: '眶额皮层', source: p4 },
+        { concept: '位置编码', source: p1 }, { concept: '旋转位置编码', source: p1 }, { concept: '相对位置编码', source: p1 },
+      ],
+      edges: [
+        { from: '海马体', to: '认知地图', kind: 'builds_on', status: 'conjecture' },
+        { from: 'Hippocampus', to: '认知地图', kind: 'builds_on', sources: [p3] },
+        { from: '海马体', to: 'Hippocampus', kind: 'alike', status: 'conjecture' },
+        { from: '认知地图', to: 'Hippocampus', kind: 'alike', status: 'conjecture' },
+        { from: '眶额皮层', to: '海马体', kind: 'alike', status: 'conjecture' },
+        { from: 'Hippocampus', to: '眶额皮层', kind: 'alike', sources: [p4] },
+        { from: '旋转位置编码', to: '位置编码', kind: 'builds_on', status: 'conjecture' },
+        { from: '相对位置编码', to: '旋转位置编码', kind: 'builds_on', status: 'conjecture' },
+      ],
+    }), /"created":true/)
+    const ids = Object.fromEntries(env.db.prepare('SELECT id, name FROM concepts').all().map(row => [String(row.name), String(row.id)])) as Record<string, string>
+    const introduced = Object.fromEntries(env.db.prepare('SELECT c.name, m.introduced FROM concept_mentions m JOIN concepts c ON c.id = m.concept_id').all().map(row => [String(row.name), row.introduced]))
+    assert.deepEqual([introduced['海马体'], introduced['Hippocampus'], introduced['认知地图']], [1, 0, null], 'true, false and not said are stored as 1, 0 and NULL')
+    const node = async (id: string) => (await (await env.http('/concepts')).json()).concepts.find((item: { id: string }) => item.id === id)
+    assert.deepEqual((await node(ids['海马体']!)).introducedIn, [pdf])
+    assert.deepEqual((await node(ids['Hippocampus']!)).introducedIn, [], 'false only used it')
+    assert.deepEqual((await node(ids['认知地图']!)).introducedIn, [], 'not said counts as used')
+    assert.match(await env.call('concept_view', { conceptId: ids['海马体'] }), /"introduced":true/)
+
+    const search = async (q: string) => ((await (await env.http(`/concepts/search?q=${encodeURIComponent(q)}`)).json()) as { matches: { id: string }[] }).matches.map(item => item.id)
+    assert.deepEqual(await search('HIPPO'), [ids['Hippocampus']], 'the panel searches names and aliases as concept_view does')
+    assert.deepEqual((await search('位置编码')).sort(), [ids['位置编码'], ids['旋转位置编码'], ids['相对位置编码']].sort())
+    assert.equal((await env.http('/concepts/search?q=')).status, 400)
+    assert.equal((await env.service.app.request('/lumen/concepts/search?q=hippo')).status, 401)
+    const merge = (id: string, into: string) => env.http(`/concepts/${id}/merge`, { method: 'POST', body: JSON.stringify({ into }) })
+    const kept = env.snapshot()
+    const cycle = await merge(ids['位置编码']!, ids['相对位置编码']!)
+    assert.equal(cycle.status, 409)
+    const refused = await cycle.json() as { code: string; params: { cycle: string } }
+    assert.equal(refused.code, 'concept.merge_cycle')
+    assert.equal(refused.params.cycle, '相对位置编码 → 旋转位置编码 → 相对位置编码', 'the refusal names the cycle')
+    for (const [response, status, code] of [
+      [await merge(ids['海马体']!, ids['海马体']!), 400, 'concept.invalid'],
+      [await merge(ids['海马体']!, 'c0000000000'), 404, 'concept.not_found'],
+      [await merge('c0000000000', ids['海马体']!), 404, 'concept.not_found'],
+      [await merge(ids['海马体']!, 'not-an-id'), 400, 'request.invalid'],
+    ] as const) {
+      assert.equal(response.status, status)
+      assert.equal((await response.json() as { code: string }).code, code)
+    }
+    assert.equal((await env.service.app.request(`/lumen/concepts/${ids['Hippocampus']}/merge`, { method: 'POST', body: JSON.stringify({ into: ids['海马体'] }), headers: { 'Content-Type': 'application/json' } })).status, 401)
+    assert.deepEqual(env.snapshot(), kept, 'every refusal leaves the tables as they were')
+
+    const merged = await merge(ids['Hippocampus']!, ids['海马体']!)
+    assert.equal(merged.status, 200)
+    const target = await merged.json() as { name: string; aliases: string[]; nameBy: string }
+    assert.equal(target.name, '海马体')
+    assert.deepEqual(target.aliases, ['HPC', 'Hippocampus', 'hippo'], 'the folded name and aliases become aliases')
+    assert.equal(target.nameBy, 'user', 'the merge is the user\'s decision')
+    assert.equal(env.db.prepare('SELECT COUNT(*) AS n FROM concepts WHERE id = ?').get(ids['Hippocampus']!)!.n, 0)
+    assert.deepEqual(env.db.prepare('SELECT norm FROM concept_names WHERE concept_id = ? ORDER BY norm').all(ids['海马体']!).map(row => row.norm), ['hippo', 'hippocampus', 'hpc', '海马体'])
+    assert.equal(env.db.prepare('SELECT COUNT(*) AS n FROM concept_tombstones').get()!.n, 0, 'no tombstone')
+    assert.equal(env.db.prepare('SELECT COUNT(*) AS n FROM concept_mentions WHERE concept_id = ?').get(ids['海马体']!)!.n, 2, 'the mentions moved')
+    const name = (id: unknown) => Object.entries(ids).find(([, value]) => value === id)![0]
+    const edges = env.db.prepare(`SELECT from_id, to_id, kind, status, sources FROM concept_edges WHERE from_id IN (?, ?, ?) OR to_id IN (?, ?, ?) `)
+      .all(ids['海马体']!, ids['认知地图']!, ids['眶额皮层']!, ids['海马体']!, ids['认知地图']!, ids['眶额皮层']!)
+      .map(row => ({ edge: `${name(row.from_id)} ${row.kind} ${name(row.to_id)}`, status: row.status, sources: JSON.parse(String(row.sources)).length }))
+      .sort((a, b) => a.edge.localeCompare(b.edge))
+    assert.deepEqual(edges, [
+      { edge: '海马体 builds_on 认知地图', status: 'sourced', sources: 1 },
+      { edge: '眶额皮层 alike 海马体', status: 'sourced', sources: 1 },
+      { edge: '认知地图 alike 海马体', status: 'conjecture', sources: 0 },
+    ], 'the self-loop went, duplicates of one pair and kind kept one with the sources united')
+    assert.equal((await env.http(`/concepts/${ids['Hippocampus']}`)).status, 404)
+
+    assert.match(await env.call('concept_write', { mentions: [{ concept: 'Hippocampus', source: p2 }] }), /"mentions":\["m/)
+    assert.equal(env.db.prepare('SELECT COUNT(*) AS n FROM concept_mentions WHERE concept_id = ?').get(ids['海马体']!)!.n, 3, 'the AI using the old name lands on the target')
+    assert.match(await env.call('concept_write', { concepts: [define('hippo')] }), new RegExp(`已经是节点 ${ids['海马体']}「海马体」`), 'and cannot register it again as a new node')
   } finally { await env.close() }
 })

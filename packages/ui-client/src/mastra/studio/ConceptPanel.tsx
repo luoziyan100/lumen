@@ -1,8 +1,8 @@
 /**
  * [INPUT]: one node's ConceptDetail and the graph's names (data/client.ts types), i18n studio.concepts, Kumo Button/Dialog; the shell's landing callbacks (a paper source lands on its reading block, else opens the original at its page; a user quote opens its conversation)
- * [OUTPUT]: ConceptPanel: the concept map's right panel — the name with the 「你的」 mark and the external frame, rename in place (Enter saves, Esc cancels; a refusal shows under the field) and delete asked once in a Kumo dialog,
+ * [OUTPUT]: ConceptPanel: the concept map's right panel — the name with the 「你的」 mark and the external frame, rename in place (Enter saves, Esc cancels; a refusal shows under the field), merge into another node (a name search through the service's concept search, the node itself left out, then one Kumo dialog; a refusal such as a builds_on cycle shows as text) and delete asked once in a Kumo dialog,
  *           the definition with its source, the three depth marks, every mention (topic and material, the finding, the source's original words) and every connection (builds on / built on / alike, conjecture, the stair)
- * [POS]: the concept map's only writer for the person (rename, delete) and its way back to the material. Only this topic's mentions land; another topic's mention names its topic and stays where it is,
+ * [POS]: the concept map's only writer for the person (rename, merge, delete) and its way back to the material. Only this topic's mentions land; another topic's mention names its topic and stays where it is,
  *        because switching topics from inside a view would reset the shell's landing and conversation. A connection's other end selects that node (the map follows into its supply chain)
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -11,7 +11,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Dialog } from '@cloudflare/kumo/components/dialog'
 import { CloseIcon } from '../../components/icons'
 import { useT } from '../../i18n/index.ts'
-import type { ConceptDetail, ConceptSource } from '../data/client.ts'
+import type { Concept, ConceptDetail, ConceptSource } from '../data/client.ts'
 
 export interface ConceptJumps {
   onLand: (itemId: string, blockId: string) => void
@@ -19,7 +19,9 @@ export interface ConceptJumps {
   onConversation: (threadId: string, messageId: string) => void
 }
 
-export function ConceptPanel({ detail, topicId, names, jumps, onSelect, onClose, onRename, onRemove }: {
+const SEARCH_WAIT = 150
+
+export function ConceptPanel({ detail, topicId, names, jumps, onSelect, onClose, onRename, onRemove, onMerge, onSearch }: {
   detail: ConceptDetail
   topicId: string
   names: Map<string, string>
@@ -28,11 +30,20 @@ export function ConceptPanel({ detail, topicId, names, jumps, onSelect, onClose,
   onClose: () => void
   onRename: (name: string) => Promise<string | null>
   onRemove: () => Promise<string | null>
+  onMerge: (into: string) => Promise<string | null>
+  onSearch: (query: string) => Promise<Concept[]>
 }) {
   const S = useT().studio.concepts
   const { concept } = detail, defined = concept.definition.source
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState(concept.name), [failure, setFailure] = useState(''), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false)
-  useEffect(() => { setEditing(false); setDraft(concept.name); setFailure(''); setAsking(false) }, [concept.id, concept.name])
+  const [finding, setFinding] = useState(false), [query, setQuery] = useState(''), [matches, setMatches] = useState<Concept[] | null>(null), [into, setInto] = useState<Concept | null>(null)
+  useEffect(() => { setEditing(false); setDraft(concept.name); setFailure(''); setAsking(false); setFinding(false); setQuery(''); setMatches(null); setInto(null) }, [concept.id, concept.name])
+  useEffect(() => {
+    if (!finding || !query.trim()) { setMatches(null); return }
+    let active = true
+    const timer = window.setTimeout(() => void onSearch(query.trim()).then(found => { if (active) setMatches(found.filter(item => item.id !== concept.id)) }, () => { if (active) setMatches([]) }), SEARCH_WAIT)
+    return () => { active = false; clearTimeout(timer) }
+  }, [finding, query, concept.id, onSearch])
 
   const save = async () => {
     if (draft.trim() === concept.name) { setEditing(false); return }
@@ -46,6 +57,14 @@ export function ConceptPanel({ detail, topicId, names, jumps, onSelect, onClose,
     const error = await onRemove()
     setBusy(false)
     if (error) { setFailure(error); setAsking(false) }
+  }
+
+  const merge = async () => {
+    if (!into) return
+    setBusy(true)
+    const error = await onMerge(into.id)
+    setBusy(false)
+    if (error) { setFailure(error); setInto(null) }
   }
 
   const sourceLabel = (source: ConceptSource) => source.kind === 'paper' ? (source.page ? S.page(source.page) : S.paper) : source.kind === 'user' ? S.userWords : S.aiWords
@@ -72,8 +91,18 @@ export function ConceptPanel({ detail, topicId, names, jumps, onSelect, onClose,
     <div className="concept-actions">
       {editing ? <Button variant="secondary" size="sm" disabled={busy} onClick={() => void save()}>{S.renameSave}</Button>
         : <Button variant="secondary" size="sm" onClick={() => { setEditing(true); setFailure('') }}>{S.rename}</Button>}
+      <Button variant="ghost" size="sm" aria-expanded={finding} onClick={() => { setFinding(open => !open); setQuery(''); setFailure('') }}>{S.merge}</Button>
       <Button variant="ghost" size="sm" onClick={() => setAsking(true)}>{S.remove}</Button>
     </div>
+    {finding && <div className="concept-merge">
+      <input className="concept-rename" autoFocus value={query} placeholder={S.mergeSearch} aria-label={S.mergeSearch} onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setFinding(false); setQuery('') } }} />
+      {matches && (matches.length ? <ul className="concept-merge-matches" aria-label={S.mergeSearch}>
+        {matches.map(item => <li key={item.id}><button type="button" className="concept-merge-match" onClick={() => setInto(item)}>
+          <span>{item.name}</span>{item.aliases.length > 0 && <span className="concept-merge-aliases">{item.aliases.join(' · ')}</span>}
+        </button></li>)}
+      </ul> : <p className="concept-merge-none">{S.mergeNone}</p>)}
+    </div>}
     {failure && <p className="concept-failure" role="alert">{failure}</p>}
 
     <section>
@@ -117,6 +146,16 @@ export function ConceptPanel({ detail, topicId, names, jumps, onSelect, onClose,
       </ul>
     </section>}
 
+    {into && <Dialog.Root open onOpenChange={open => { if (!open && !busy) setInto(null) }}>
+      <Dialog className="ext-link-modal p-0" aria-label={S.mergeTitle(concept.name, into.name)}>
+        <h2 className="ext-link-title">{S.mergeTitle(concept.name, into.name)}</h2>
+        <p className="ext-link-hint">{S.mergeBody(concept.name, into.name)}</p>
+        <div className="ext-link-actions">
+          <Button variant="secondary" disabled={busy} onClick={() => setInto(null)}>{S.mergeCancel}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => void merge()}>{S.mergeConfirm}</Button>
+        </div>
+      </Dialog>
+    </Dialog.Root>}
     {asking && <Dialog.Root open onOpenChange={open => { if (!open && !busy) setAsking(false) }}>
       <Dialog className="ext-link-modal p-0" aria-label={S.removeTitle(concept.name)}>
         <h2 className="ext-link-title">{S.removeTitle(concept.name)}</h2>
