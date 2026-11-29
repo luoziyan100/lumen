@@ -1,6 +1,6 @@
 /**
  * [INPUT]: yan-design-system/icons geometry (static SVG markup) and React refs; doc/ui-design.md §3.1 rules for pure strokes, sizes, motion and action meaning
- * [OUTPUT]: currentColor stroke icons for actions, view navigation (Reading · Board · Takeaways · Concept map · Ideas · All), file kinds and Kumo menus (Phosphor Icon compatible), ICON_SM/MD/LG;
+ * [OUTPUT]: currentColor stroke icons for actions, view navigation (Reading · Board · Takeaways · Concept map · Visuals · All), file kinds and Kumo menus (Phosphor Icon compatible), ICON_SM/MD/LG;
  *           SoundOnIcon / SoundOffIcon (speaker with waves / with a slash), the only outlines drawn here rather than in yan-design-system
  * [POS]: the only entry for product icons; one wrapper constrains JSX and menu use alike, and file kinds carry no format-text badges
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -68,7 +68,7 @@ export const ReadingViewIcon = makeIcon('book', ICON_SM)
 export const BoardViewIcon = makeIcon('presentation', ICON_SM)
 export const SettledViewIcon = makeIcon('stack', ICON_SM)
 export const MapViewIcon = makeIcon('conceptMap', ICON_SM)
-export const IdeasViewIcon = makeIcon('lightbulb', ICON_SM)
+export const VisualViewIcon = makeIcon('lightbulb', ICON_SM)
 export const AllViewIcon = makeIcon('grid', ICON_SM)
 
 /** The right pane mirrors the left rail's outline so both sides stay symmetric. */

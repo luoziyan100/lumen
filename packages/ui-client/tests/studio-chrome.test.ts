@@ -90,7 +90,7 @@ test('视图导航：五项都有图标与 aria-label；放不下只留图标（
     // Reading (P1-2) and the takeaways (P1-1 S8) are open next to the board; the rest stay placeholders
     assert.deepEqual(tabs().map(tab => tab.dataset.available), ['true', 'true', 'true', 'false', 'false', 'false'])
     await act(async () => tabs()[4]!.click())
-    assert.deepEqual(selected, ['ideas'])
+    assert.deepEqual(selected, ['visual'])
     // The measuring twin stays out of the accessibility tree and unfocusable
     const ghost = element.querySelector<HTMLElement>('.studio-views-ghost')!
     assert.deepEqual([ghost.getAttribute('aria-hidden'), ghost.hasAttribute('inert'), ghost.querySelectorAll('[role=tab]').length], ['true', true, 0])

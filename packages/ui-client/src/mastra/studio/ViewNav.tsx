@@ -1,20 +1,20 @@
 /**
  * [INPUT]: the view names of i18n studio.views, this file's VIEWS/VIEW_AVAILABLE (reading, board and takeaways open), the six view icons (16, currentColor); icon-only tabs carry `title` for components/Tips
- * [OUTPUT]: ViewNav: the center header's main navigation (Reading · Board · Takeaways · Concept map · Ideas · All), icon left, text right; icons alone when narrow (aria-label always,
+ * [OUTPUT]: ViewNav: the center header's main navigation (Reading · Board · Takeaways · Concept map · Visuals · All), icon left, text right; icons alone when narrow (aria-label always,
  *           a `title` on each tab only when compact, shown by the app's tooltip layer); navFits: does the full navigation fit when centered with equal room reserved for the edge controls
  * [POS]: part of StudioApp's center header; the full width is measured by an invisible twin navigation (same header, same styles), so toggling compact never jitters
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Icon } from '@phosphor-icons/react'
-import { AllViewIcon, BoardViewIcon, IdeasViewIcon, MapViewIcon, ReadingViewIcon, SettledViewIcon } from '../../components/icons'
+import { AllViewIcon, BoardViewIcon, VisualViewIcon, MapViewIcon, ReadingViewIcon, SettledViewIcon } from '../../components/icons'
 import { useT } from '../../i18n/index.ts'
 
-export const VIEWS = ['reading', 'board', 'settled', 'map', 'ideas', 'all'] as const
+export const VIEWS = ['reading', 'board', 'settled', 'map', 'visual', 'all'] as const
 export type View = typeof VIEWS[number]
 /** Reading, board and takeaways are open; the rest are honest placeholders */
-export const VIEW_AVAILABLE: Record<View, boolean> = { reading: true, board: true, settled: true, map: false, ideas: false, all: false }
-export const VIEW_ICONS: Record<View, Icon> = { reading: ReadingViewIcon, board: BoardViewIcon, settled: SettledViewIcon, map: MapViewIcon, ideas: IdeasViewIcon, all: AllViewIcon }
+export const VIEW_AVAILABLE: Record<View, boolean> = { reading: true, board: true, settled: true, map: false, visual: false, all: false }
+export const VIEW_ICONS: Record<View, Icon> = { reading: ReadingViewIcon, board: BoardViewIcon, settled: SettledViewIcon, map: MapViewIcon, visual: VisualViewIcon, all: AllViewIcon }
 /** Well inside the 600ms in which a name must appear; the provider makes neighbouring tabs open at once */
 /** At least this much air between the navigation and the edge controls */
 const BREATH = 8

@@ -145,7 +145,7 @@ for (const [name, type, options] of [['chromium', chromium, { executablePath: CH
   const opens: number[] = []
   for (const slot of SLOTS) {
     const score = MUSIC_SCORES[slot]
-    check(`${name} ${slot}: closing ${slot === 'map' || slot === 'ideas' ? 'silent' : 'sounds'}`, (score.close.length === 0) === (slot === 'map' || slot === 'ideas'))
+    check(`${name} ${slot}: closing ${slot === 'map' || slot === 'visual' ? 'silent' : 'sounds'}`, (score.close.length === 0) === (slot === 'map' || slot === 'visual'))
     for (const part of partsOf(slot)) {
       const cues = partCues(slot, part), tag = `${name} ${slot} ${part}`
       if (!cues.length) continue

@@ -24,7 +24,7 @@ export const en = {
     opening: 'Opening your workspace…', noConnection: "The research service isn't ready", retry: 'Reconnect',
   },
   studio: {
-    views: { reading: 'Reading', board: 'Board', settled: 'Takeaways', map: 'Concept map', ideas: 'Ideas', all: 'All' },
+    views: { reading: 'Reading', board: 'Board', settled: 'Takeaways', map: 'Concept map', visual: 'Visuals', all: 'All' },
     viewsNav: 'Views',
     notOpen: 'Not open yet',
     topics: 'Topics', newTopic: 'New topic', newTopicPlaceholder: "A question you're curious about", cancel: 'Esc to cancel',

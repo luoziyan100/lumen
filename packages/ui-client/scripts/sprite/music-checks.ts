@@ -7,8 +7,8 @@
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 export const KITS = {
-  instruments: { reading: 'iso-typewriter', takeaways: 'iso-press', materials: 'iso-cabinet', box: 'iso-box', board: 'iso-easel', map: 'iso-cork', ideas: 'iso-lamp', all: 'iso-case' },
-  music: { reading: 'mu-piano', takeaways: 'mu-gramophone', materials: 'mu-cello', box: 'mu-box', board: 'mu-stand', map: 'mu-harp', ideas: 'mu-violin', all: 'mu-metronome' },
+  instruments: { reading: 'iso-typewriter', takeaways: 'iso-press', materials: 'iso-cabinet', box: 'iso-box', board: 'iso-easel', map: 'iso-cork', visual: 'iso-lamp', all: 'iso-case' },
+  music: { reading: 'mu-piano', takeaways: 'mu-gramophone', materials: 'mu-cello', box: 'mu-box', board: 'mu-stand', map: 'mu-harp', visual: 'mu-violin', all: 'mu-metronome' },
 } as const
 export type Kit = keyof typeof KITS
 

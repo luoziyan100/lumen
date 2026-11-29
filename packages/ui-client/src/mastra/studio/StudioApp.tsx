@@ -9,7 +9,7 @@
  *           (whether the conversation is open decides where an answer shows; a sent question or a footprint reveals it there, switching to the footprint's conversation first);
  *           the material on the empty Reading view's typewriter (the picked one, else the one open beside, else the only one) and the request's end (first section, run end, or an idle
  *           conversation that already answered: a short run can end unseen); each placeholder view is its slot's object alone, centred, named 「还没开放」 for screen readers only
- *           (Map, Ideas and All slots; the kit decides cork board/lamp/type case or harp/violin/metronome)
+ *           (Map, Visuals and All slots; the kit decides cork board/lamp/type case or harp/violin/metronome)
  * [POS]: the desktop's only workbench (it replaced the S2 transitional entry). It owns the topic's single conversation feed and lends it to the sprite, which reads the full view;
  *        the shell selects only the values it shows, so streamed text never re-renders the workbench. The sprite and the Reading view
  *        both post visible user messages on the native path (`say`), never a hidden prompt. Board and reading refresh ride only on the conversation's tool completion signals plus
@@ -50,7 +50,7 @@ import { ViewNav, type View } from './ViewNav'
 import '../views/workbench.css'
 import './studio.css'
 
-const LATER_OBJECTS: Partial<Record<View, DeskSlot>> = { map: 'map', ideas: 'ideas', all: 'all' }
+const LATER_OBJECTS: Partial<Record<View, DeskSlot>> = { map: 'map', visual: 'visual', all: 'all' }
 
 const TOPIC_KEY = 'lumen.studio.topic'
 

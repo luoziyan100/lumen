@@ -13,7 +13,7 @@
  *           each way with the first/last rows and Settings unmoved; no console or page errors. V6 in Chromium and WebKit, zh and en: with icons only and the sprite parked under
  *           the navigation, every tab shows its name within 600ms by hover and by keyboard Tab, under the tab, inside the window, on top of the sprite, its name in title drawn by Tips (title borrowed while shown, so no native box); a pane toggle's title shows the same tip and comes back on leave.
  *           WebKit: rest and open captures of every object (zh 1440×1400 light). KIT=music (./music-checks.ts) seeds the music kit and runs the same checks on the music objects, then adds:
- *           the switch in Settings › Appearance without a reload, persistence after a reload, and the return to Instruments (every visible SVG byte-identical; the Ideas view pixel-identical,
+ *           the switch in Settings › Appearance without a reload, persistence after a reload, and the return to Instruments (every visible SVG byte-identical; the Visuals view pixel-identical,
  *           since most original instruments rasterize differently on any remount); ONLY=switch runs only that block, ONLY=sound only the sound and speaker checks; the piano playing and its staff drawing while a reading is written;
  *           notes inside their object and clear of text and controls over 10 frames on hover and click; the live sound and the header speaker of ./music-sound-checks.ts; a WebKit capture of the appearance pane
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; Chromium runs with --disable-gpu. Screenshots land in the evidence directory, never in the repo. Usage: node --experimental-strip-types ui-assert-objects.mts <evidence-dir> [--no-easel]. Prints BOX_BOUNDARY for the report
@@ -197,7 +197,7 @@ const easelAlone = page => page.evaluate(() => {
     zoom: controls.every(r => apart(e, r)), sheets: apart(e, s), noLine: !document.querySelector('.board-empty') }
   return { ...result, ok: result.centred && result.inside && result.zoom && result.sheets && result.noLine && result.width <= 560 && result.width >= 200 }
 })
-const PLACEHOLDERS = MUSIC ? [['map', SVG.map, 'harp'], ['ideas', SVG.ideas, 'violin'], ['all', SVG.all, 'metronome']] : [['map', SVG.map, 'cork'], ['ideas', SVG.ideas, 'lamp'], ['all', SVG.all, 'case']]
+const PLACEHOLDERS = MUSIC ? [['map', SVG.map, 'harp'], ['visual', SVG.visual, 'violin'], ['all', SVG.all, 'metronome']] : [['map', SVG.map, 'cork'], ['visual', SVG.visual, 'lamp'], ['all', SVG.all, 'case']]
 /** The last topic picked and view opened, so a console error says where it came from */
 let step = ''
 const pick = async (page, title) => { step = title;  await page.locator('.studio-topics .topic', { hasText: title }).click(); await page.waitForSelector('.studio-topics .topic.on >> text=' + title) }
@@ -230,7 +230,7 @@ async function tooltips(browser, name, locale, key = 'Tab') {
   await spriteUnderNav(page); await page.reload(); await page.waitForSelector('.studio-views.is-compact:not(.studio-views-ghost)')
   await pick(page, READ)
   const titles = await page.evaluate(() => [...document.querySelectorAll('.studio-views:not(.studio-views-ghost) [role=tab]')].filter(tab => tab.hasAttribute('title')).length)
-  const tips = await tipChecks(page, ['reading', 'board', 'settled', 'map', 'ideas', 'all'].map(view => S.views[view]), key)
+  const tips = await tipChecks(page, ['reading', 'board', 'settled', 'map', 'visual', 'all'].map(view => S.views[view]), key)
   const bad = tips.filter(tip => 'missing' in tip || tip.ms > 600 || !tip.under || !tip.inside || !tip.topmost)
   const tag = `${name} ${locale} ${width}px`
   check(`${tag} 只剩图标：六个标签悬停与 Tab 聚焦都在 600ms 内出名字、在标签下方、不出窗口、在最上层`, tips.length === 12 && bad.length === 0, JSON.stringify(bad.length ? bad : tips.map(tip => `${tip.via}:${'ms' in tip ? tip.ms : '-'}`)))
@@ -294,7 +294,7 @@ try {
       check(`${tag} ${S.views[name]}：只有物件、居中（≤8px）、没有可见文字，读屏名是「${S.notOpen}」`, placed === 'ok' && await page.getAttribute('.studio-later', 'aria-label') === S.notOpen, JSON.stringify(placed))
       check(`${tag} ${S.views[name]} 物件是装饰`, (await decoration(page, '.studio-later-object')) === 'ok', await decoration(page, '.studio-later-object'))
       check(`${tag} ${S.views[name]}：每个视图标签可点`, await allHit(page, '.studio-views:not(.studio-views-ghost) [role=tab]'))
-      if (name === 'ideas' && !MUSIC) check(`${tag} 台灯光斑不压任何文字与控件`, (await poolClear(page)) === 'ok', await poolClear(page))
+      if (name === 'visual' && !MUSIC) check(`${tag} 台灯光斑不压任何文字与控件`, (await poolClear(page)) === 'ok', await poolClear(page))
       await page.screenshot({ path: `${out}/${tag.replaceAll(' ', '-')}-${name}.png` })
       if (!dark && w === 1440) await states(page, '.studio-later-object', id, tag)
     }
@@ -415,13 +415,13 @@ try {
       const { context, page, errors } = await open(chrome, { locale, w: 1440, h: 900, kit: 'instruments' })
       const catalog = catalogs[locale], S = catalog.studio, tag = `${locale} 切换`
       const markup = () => page.evaluate(() => [...document.querySelectorAll('.iso-host')].map(host => `${host.className.split(' ')[1]}:${host.innerHTML.length}:${host.innerHTML}`).sort())
-      const ideas = async () => { await view(page, S, 'ideas'); await page.waitForSelector('.studio-later-object'); await page.mouse.move(2, 2); await sleep(1400); return still(page, '.studio-later-object') }
+      const visual = async () => { await view(page, S, 'visual'); await page.waitForSelector('.studio-later-object'); await page.mouse.move(2, 2); await sleep(1400); return still(page, '.studio-later-object') }
       await pick(page, BLANK); await view(page, S, 'settled'); await page.waitForSelector(`.sediment-press svg.${KITS.instruments.takeaways}`)
       const before = await markup()
-      const baseline = await ideas()
+      const baseline = await visual()
       await page.evaluate(() => { (window as unknown as { __stay: number }).__stay = 1 })
       await pickKit(page, catalog, 'music')
-      await page.waitForSelector(`.studio-later-object svg.${KITS.music.ideas}`)
+      await page.waitForSelector(`.studio-later-object svg.${KITS.music.visual}`)
       const swapped = await page.evaluate(() => ({ stay: (window as unknown as { __stay?: number }).__stay, kits: [...document.querySelectorAll('.iso-host svg')].map(svg => svg.classList.contains('mu')) }))
       check(`${tag}：设置里选「${catalog.appearance.deskKits.music}」，可见物件不刷新就换成音乐`, swapped.stay === 1 && swapped.kits.length >= 3 && swapped.kits.every(Boolean), JSON.stringify(swapped))
       await page.reload(); await page.waitForSelector('.studio-topics .topic')
@@ -432,10 +432,10 @@ try {
       await page.waitForSelector(`.sediment-press svg.${KITS.instruments.takeaways}`)
       const after = await markup()
       check(`${tag}：切回「${catalog.appearance.deskKits.instruments}」，每件可见物件的 SVG 与基线逐字节一致`, after.length >= 3 && JSON.stringify(after) === JSON.stringify(before), after.map(m => m.split(':').slice(0, 2).join(':')).join(' '))
-      const back = await ideas(), again = await still(page, '.studio-later-object')
+      const back = await visual(), again = await still(page, '.studio-later-object')
       await writeFile(`${out}/switch-${locale}-baseline.png`, baseline); await writeFile(`${out}/switch-${locale}-back.png`, back)
       const diff = await pixelDiff(page, baseline, back), noise = await pixelDiff(page, back, again)
-      check(`${tag}：切回「${catalog.appearance.deskKits.instruments}」与基线逐像素一致（灵感视图，重挂载可复现的物件）`, diff.size && diff.pixels === 0, JSON.stringify({ diff, noise }))
+      check(`${tag}：切回「${catalog.appearance.deskKits.instruments}」与基线逐像素一致（可视化视图，重挂载可复现的物件）`, diff.size && diff.pixels === 0, JSON.stringify({ diff, noise }))
       check(`${tag}：无控制台错误`, errors.length === 0, errors.slice(0, 2).join(' | '))
       await context.close()
     }

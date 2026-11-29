@@ -27,7 +27,7 @@ const INSTRUMENTS: Record<DeskSlot, (input: DeskInput) => string> = {
   materials: ({ labels }) => cabinetSvg({ labels: labels.cabinet }),
   box: ({ labels, words }) => boxSvg({ labels: labels.box, words }),
   map: () => corkSvg(),
-  ideas: () => lampSvg(),
+  visual: () => lampSvg(),
   all: () => typecaseSvg(),
 }
 

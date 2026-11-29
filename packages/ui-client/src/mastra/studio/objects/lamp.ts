@@ -4,7 +4,7 @@
  *           truss arm, a cable clipped along both arms into the head, ribbed shade hung on the head pivot, warm beam into a wireframe collector
  *           with rising motes, knurled micrometer slide); LAMP_CSS (off at rest; hover flips the base switch, the bulb flickers on, then beam, pool,
  *           collector core and motes appear; open brightens and nods the head; reduced-motion guard)
- * [POS]: object 7 of studio/objects/, shown in the Ideas placeholder view. The head pivot is the one fact: the shade's angle, its mouth, the
+ * [POS]: object 7 of studio/objects/, shown in the Visuals placeholder view. The head pivot is the one fact: the shade's angle, its mouth, the
  *        beam's edges and the pool are solved from it and the collector's focus. Pure valid XML SVG with uniquely prefixed ids (`lm-`);
  *        light uses gradients only (no blur filter) so dark surfaces never band
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md

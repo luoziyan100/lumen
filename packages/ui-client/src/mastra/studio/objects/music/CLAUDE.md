@@ -41,7 +41,7 @@ Sound follows the running animation, never a separate timer. Every sound is a re
   - 40 strings run from the neck pins to the soundboard line. C strings are heavier and F strings are dashed.
   - Hover plays a broken chord. Click plays one glissando.
   - DETAIL A magnifies the disc action under the neck.
-- `violin.ts` (`vn-`, 640×400): VIOLINO · VII in Ideas.
+- `violin.ts` (`vn-`, 640×400): VIOLINO · VII in Visuals.
   - Hover bows a D major phrase, one note per stroke. Click lifts the bow and plucks a pizzicato chord.
   - DETAIL A magnifies the bridge, the strings and the fine tuner. Its coordinates come from the main view.
 - `metronome.ts` (`mt-`, 640×400): METRONOMO · VIII in All.

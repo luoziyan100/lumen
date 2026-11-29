@@ -25,7 +25,7 @@ export { HARP_STRINGS } from './harp.ts'
 export { GRAMOPHONE_ARM } from './gramophone.ts'
 export { STAND_PHRASE } from './stand.ts'
 
-export type MusicSlot = 'reading' | 'board' | 'takeaways' | 'materials' | 'box' | 'map' | 'ideas' | 'all'
+export type MusicSlot = 'reading' | 'board' | 'takeaways' | 'materials' | 'box' | 'map' | 'visual' | 'all'
 export interface MusicInput { words?: BoxWords | null }
 /** crop: the viewBox region of the design page's 3× capture */
 export interface MusicObject { slot: MusicSlot; label: string; width: number; crop: [number, number, number, number]; svg: (input: MusicInput) => string }
@@ -37,13 +37,13 @@ export const MUSIC_OBJECTS: MusicObject[] = [
   { slot: 'materials', label: 'VIOLONCELLO · IV', width: 280, crop: [66, 176, 96, 96], svg: () => celloSvg() },
   { slot: 'box', label: 'CARILLON · V', width: 260, crop: [60, 80, 100, 60], svg: ({ words }) => musicBoxSvg({ words: words ?? null }) },
   { slot: 'map', label: 'ARPA · VI', width: 640, crop: [140, 14, 130, 90], svg: () => harpSvg() },
-  { slot: 'ideas', label: 'VIOLINO · VII', width: 640, crop: [130, 36, 150, 120], svg: () => violinSvg() },
+  { slot: 'visual', label: 'VIOLINO · VII', width: 640, crop: [130, 36, 150, 120], svg: () => violinSvg() },
   { slot: 'all', label: 'METRONOMO · VIII', width: 640, crop: [200, 120, 110, 90], svg: () => metronomeSvg() },
 ]
 
 /** Each object's score by slot: the one timetable its motion and its sound both read */
 export const MUSIC_SCORES: Record<MusicSlot, Score> = {
-  reading: PIANO_SCORE, board: STAND_SCORE, takeaways: GRAMOPHONE_SCORE, materials: CELLO_SCORE, box: MUSIC_BOX_SCORE, map: HARP_SCORE, ideas: VIOLIN_SCORE, all: METRONOME_SCORE,
+  reading: PIANO_SCORE, board: STAND_SCORE, takeaways: GRAMOPHONE_SCORE, materials: CELLO_SCORE, box: MUSIC_BOX_SCORE, map: HARP_SCORE, visual: VIOLIN_SCORE, all: METRONOME_SCORE,
 }
 
 /** A slot's sounds by name: the one-shots open, close and hoverIn, and loop<i> for one pass of each loop */

@@ -7,7 +7,7 @@
  *           the piano draws 52 white and 36 black keys, violin and cello 4 strings, the harp ≥30; the settings group switches and persists the kit and enables sound only under Music;
  *           data-hover appears only after the pointer stays 100 ms and a shorter pass leaves none; switched off (or the instrument kit) nothing is requested and no AudioContext is made;
  *           found on at start (under StrictMode, which runs effects twice), nothing loads before the first pointerdown, which unlocks and loads each recording of the slot in view once; a missing recording writes one console line;
- *           motion before the unlock is never replayed; a click (even before the hover is confirmed) plays one source per cue of the slot's open score; one DeskObject switched map → ideas → all starts each object at rest and loads its own recordings
+ *           motion before the unlock is never replayed; a click (even before the hover is confirmed) plays one source per cue of the slot's open score; one DeskObject switched map → visual → all starts each object at rest and loads its own recordings
  * [POS]: the mechanism tests of the second desk-object kit. Layout, motion, frames and real audio are browser facts, covered by scripts/sprite/ui-assert-objects.mts
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -67,10 +67,10 @@ const { SAMPLES, sampleFor } = await import('../src/mastra/studio/objects/music/
 const S = zh.studio
 const input = { title: 'Attention <Is> All & You Need', words: { stamp: '11-21', lines: [`</text><text x="0">forged & "q"`] }, labels: S.objects }
 const parse = (markup: string) => new DOMParser().parseFromString(markup, 'image/svg+xml')
-const MUSIC_PREFIX: Record<string, string> = { reading: 'pn-', board: 'ms-', takeaways: 'gr-', materials: 'cl-', box: 'mb-', map: 'hp-', ideas: 'vn-', all: 'mt-' }
+const MUSIC_PREFIX: Record<string, string> = { reading: 'pn-', board: 'ms-', takeaways: 'gr-', materials: 'cl-', box: 'mb-', map: 'hp-', visual: 'vn-', all: 'mt-' }
 
 test('registry: every slot builds in both kits; an unknown kit falls back to instruments', () => {
-  assert.deepEqual([...DESK_SLOTS].sort(), ['all', 'board', 'box', 'ideas', 'map', 'materials', 'reading', 'takeaways'])
+  assert.deepEqual([...DESK_SLOTS].sort(), ['all', 'board', 'box', 'map', 'materials', 'reading', 'takeaways', 'visual'])
   for (const slot of DESK_SLOTS) {
     const instrument = buildDeskObject('instruments', slot, input), music = buildDeskObject('music', slot, input)
     assert.ok(instrument.startsWith('<svg') && music.startsWith('<svg'), slot)
@@ -124,7 +124,7 @@ test('structure: 52 white and 36 black keys, four strings on violin and cello, a
   assert.equal(svg('reading').querySelectorAll('.pn-bk').length, 36)
   assert.equal(VIOLIN_STRINGS, 4)
   assert.equal(CELLO_STRINGS, 4)
-  assert.equal(svg('ideas').querySelectorAll('g.vn-s').length, 4)
+  assert.equal(svg('visual').querySelectorAll('g.vn-s').length, 4)
   assert.equal(svg('materials').querySelectorAll('g.cl-s').length, 4)
   assert.ok(HARP_STRINGS >= 30)
   assert.equal(svg('map').querySelectorAll('g.hp-s').length, HARP_STRINGS)
@@ -220,7 +220,7 @@ test('one place, three views: a slot change mounts a fresh host that loads its o
   const harp = host.querySelector('.iso-host') as HTMLElement
   await act(async () => { harp.click() })
   assert.equal(harp.hasAttribute('data-open'), true)
-  for (const slot of ['ideas', 'all']) {
+  for (const slot of ['visual', 'all']) {
     const before = new Set(audio.fetched)
     await render(later(slot))
     await wait(20)

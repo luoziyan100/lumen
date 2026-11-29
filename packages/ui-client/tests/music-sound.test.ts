@@ -76,7 +76,7 @@ const { attackOffset } = await import(M + 'sampler.ts')
 const { Player, shotFor, loopFor, planMotion, motionMusic, unlockMusic, muteMusic } = await import(M + 'sound.ts')
 type Slot = keyof typeof MUSIC_SCORES
 const SLOTS = Object.keys(MUSIC_SCORES) as Slot[]
-const SCOPE: Record<Slot, [string, string]> = { reading: ['mu-piano', 'pn-'], board: ['mu-stand', 'ms-'], takeaways: ['mu-gramophone', 'gr-'], materials: ['mu-cello', 'cl-'], box: ['mu-box', 'mb-'], map: ['mu-harp', 'hp-'], ideas: ['mu-violin', 'vn-'], all: ['mu-metronome', 'mt-'] }
+const SCOPE: Record<Slot, [string, string]> = { reading: ['mu-piano', 'pn-'], board: ['mu-stand', 'ms-'], takeaways: ['mu-gramophone', 'gr-'], materials: ['mu-cello', 'cl-'], box: ['mu-box', 'mb-'], map: ['mu-harp', 'hp-'], visual: ['mu-violin', 'vn-'], all: ['mu-metronome', 'mt-'] }
 const REST = { hover: false, open: false, typing: false }, HOVER = { ...REST, hover: true }
 
 /* ------------------------------ the generated CSS ------------------------------ */
@@ -147,7 +147,7 @@ test('pitch: one map; the click sounds lie in D major, the drawn keys and open s
     if (cue.sound.kind !== 'piano' && cue.sound.kind !== 'hum') assert.ok(inKey(midi), `${slot} ${part} ${cue.part}: MIDI ${midi} in D major`)
   }
   assert.ok(pitched >= 100)
-  assert.deepEqual(MUSIC_SCORES.ideas.open.map((c: any) => pitchOf(c.sound)), VIOLIN_OPEN)
+  assert.deepEqual(MUSIC_SCORES.visual.open.map((c: any) => pitchOf(c.sound)), VIOLIN_OPEN)
   assert.deepEqual(MUSIC_SCORES.materials.loops[1].cues.map((c: any) => pitchOf(c.sound)), CELLO_OPEN)
   assert.deepEqual(MUSIC_SCORES.reading.open.map((c: any) => c.sound.kind), ['noise'], 'the piano lid only: no chord is pressed')
 })
@@ -191,7 +191,7 @@ test('rules: the one-shot a change plays and the loop a state runs; a plan sound
   assert.equal(shotFor({ ...HOVER, open: true }, HOVER), 'close')
   assert.equal(shotFor(HOVER, REST), 'stop')
   assert.equal(loopFor('takeaways', HOVER).key, loopFor('takeaways', { ...HOVER, open: true }).key, 'the record turns on through a click')
-  assert.equal(loopFor('ideas', { ...HOVER, open: true }).index, -1, 'the violin stops bowing when plucked')
+  assert.equal(loopFor('visual', { ...HOVER, open: true }).index, -1, 'the violin stops bowing when plucked')
   assert.notEqual(loopFor('all', HOVER).key, loopFor('all', { ...HOVER, open: true }).key, 'the metronome changes tempo')
   const box = MUSIC_SCORES.box.loops[0], plan = planMotion('box', [{ at: 0, motion: HOVER }, { at: 1.2, motion: { ...HOVER, open: true } }], 30)
   assert.deepEqual(plan.filter((p: any) => 'pass' in p).map((p: any) => +p.at.toFixed(3)), [0, 1, 2].map(k => +(1.2 + box.clock.delay + k * box.cycle.total).toFixed(3)))

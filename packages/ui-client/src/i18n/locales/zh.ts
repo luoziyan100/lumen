@@ -20,7 +20,7 @@ export const zh: Messages = {
     opening: '正在打开研究工作台…', noConnection: '研究服务尚未就绪', retry: '重新连接',
   },
   studio: {
-    views: { reading: '解读', board: '白板', settled: '沉淀', map: '概念图', ideas: '灵感', all: '全部' },
+    views: { reading: '解读', board: '白板', settled: '沉淀', map: '概念图', visual: '可视化', all: '全部' },
     viewsNav: '视图',
     notOpen: '还没开放',
     topics: '主题', newTopic: '新主题', newTopicPlaceholder: '一个好奇的问题', cancel: 'Esc 取消',
