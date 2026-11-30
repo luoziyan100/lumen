@@ -104,7 +104,7 @@ export const VISUAL_GUIDE = `# Lumen 可视化手册
 ## 三、kit（\`import … from '@lumen/kit'\`）
 
 - 骨架：\`.lm-shell\` > \`.lm-side\`（读法）+ \`.lm-main\`（标题、\`.lm-stage\` 主画面、可选 \`.lm-dock\` 放步进条）。壳子按中栏大小排版，题目卡不写位置。3D 与画布的 \`.lm-stage\` 加 \`data-fit="fill"\`。
-- \`await stage.ready({title})\` 先行；画完调 \`stage.rendered()\`。颜色只用 \`var(--lm-*)\`：paper ink ink-2 ink-3 line accent blue green red violet，另有 -soft。
+- \`await stage.ready({title})\` 先行；画完调 \`stage.rendered()\`。清空元素用 \`el.replaceChildren()\`；页面与桌面同一进程，死循环会冻住整个应用。颜色只用 \`var(--lm-*)\`：paper ink ink-2 ink-3 line accent blue green red violet，另有 -soft。
 - \`legend(el, {rows})\`：row 为 \`{sym, glyph, text}\`；画面元素标同名 \`data-sym\`。\`fold(标题, 内容)\` 折起长说明。
 - \`pinned(text, {page, quote})\`：引文照抄成字面量，至少 8 字，不跨行；服务按那一页核对。
 - \`inferred(x)\`、\`illustrative(x)\`：放进画面里它修饰的那句话或标签。

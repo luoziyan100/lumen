@@ -5,7 +5,7 @@
  * [POS]: the visual half of widget-check.ts, run by visual_write before anything is written. Nothing executes: scripts are compiled, imports and calls are read as text.
  *        It refuses what would break a promise or leave the person a blank page: a remote or local load (the sandbox serves only the kit), network APIs, a page outside the kit shell,
  *        a light or material built by hand (scene3d owns them), params declared and never read or read and never declared, a data.load of a file not handed over (or of a sealed one),
- *        a calc whose check is a function instead of the sample array, a prediction without a sealed answer of the same kind, a pin whose quote is not a literal, and a secret visible before the bet. The kit's in-page self-check covers the rest at runtime.
+ *        a loop that clears an element by removing the element itself (it never ends and freezes the app), a calc whose check is a function instead of the sample array, a prediction without a sealed answer of the same kind, a pin whose quote is not a literal, and a secret visible before the bet. The kit's in-page self-check covers the rest at runtime.
  *        Every refusal names the rule, the thing and the next step
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -125,6 +125,8 @@ export function checkVisualHtml(html: string, input: VisualCheckInput): { pins: 
   for (const name of declared) if (!used.has(name)) refuse('params', `声明了参数「${name}」，页面却从不读它（p.values.${name}）；删掉这个声明，或让画面跟着它变`)
   for (const name of read) if (!declared.includes(name)) refuse('params', `读了 p.values.${name}，可 params([...]) 里没有声明「${name}」；补上声明（name、type、label、范围与默认值）`)
 
+  const selfRemove = /\bwhile\s*\(\s*([\w$.]+)\.(?:firstChild|lastChild|firstElementChild|lastElementChild|childNodes\.length|children\.length)\s*\)\s*\{?\s*\1\.remove\(\)/.exec(all)
+  if (selfRemove) refuse('loop', `的「${selfRemove[0].slice(0, 60)}」删的是 ${selfRemove[1]} 自己，它的子节点还在，循环永不结束，会冻住整个应用；清空元素写 ${selfRemove[1]}.replaceChildren()`)
   for (const args of calls(all, 'calc')) {
     const name = /^\s*(['"])([^'"]+)\1/.exec(args)?.[2] ?? args.slice(0, 30)
     if (/\bcheck\s*:\s*(?:async\b|function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/.test(args))
