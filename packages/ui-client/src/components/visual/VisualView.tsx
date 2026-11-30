@@ -14,7 +14,8 @@
  *        telling the model a working page is broken (GLM's bb run, 2026-11-30: three such false failures behind another window). A loop the service's guard breaks off (lumen:diag with source loop, the reason naming the line
  *        of the original page) is looked at at once, audited version or not, before or after drawing, once per document; a failure look still goes out without a PNG when the
  *        person left the view before the snapshot. Messages are taken
- *        only from its own iframe. A new version mounts a fresh document; nothing runs twice in one document. A light/dark change does not remount: it posts lumen:theme with the new
+ *        only from its own iframe. A new version mounts a fresh document; nothing runs twice in one document. Each Stage draws its visual origin once (in the shell a fresh lumenvisual host,
+ *        so each document has its own renderer) and uses it for the iframe and the page's import map. A light/dark change does not remount: it posts lumen:theme with the new
  *        variables, the page keeps its state and the kit's theme listeners (scene3d, a page's own canvas) repaint.
  *        The breaker: before the page document is sent, the service marks the version opening (POST …/open, all breaker calls in one serial chain so a remount cannot reorder them);
  *        the mark goes when the page answers (rendered or any look) or the stage unmounts. A frozen or killed app never clears it, so the next open answers hung: the page is not run,
@@ -88,6 +89,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
   onStale: () => void
 }) {
   const S = useT().studio.visual
+  const [origin] = useState(visualOrigin)
   const frame = useRef<HTMLIFrameElement>(null)
   const bets = useRef<Record<string, VisualBet>>(visual.bets)
   const basisRef = useRef(basis), themeRef = useRef(theme), jump = useRef(onOpenSource), stale = useRef(onStale), shown = useRef(visual)
@@ -97,7 +99,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
   useEffect(() => { frame.current?.contentWindow?.postMessage({ type: 'lumen:theme', theme, css: visualThemeCss(theme) }, '*') }, [theme])
 
   useEffect(() => {
-    const visual = shown.current, origin = visualOrigin(), diagnostics: string[] = []
+    const visual = shown.current, diagnostics: string[] = []
     let looked = false, rendered = false, broke = false, cleared = false
     const gate: Promise<VisualOpen> = serial(() => openVisual(api, topicId, visual.itemId, { version: visual.version, force }))
       .catch(() => ({ run: true, hung: false, first: false }))
@@ -178,9 +180,9 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
     }
     window.addEventListener('message', onMessage)
     return () => { window.removeEventListener('message', onMessage); document.removeEventListener('visibilitychange', arm); clearTimeout(stall); clear() }
-  }, [api, topicId, visual.id, visual.version, force, onFailed, onHung])
+  }, [api, topicId, visual.id, visual.version, force, onFailed, onHung, origin])
 
-  return <iframe ref={frame} className="visual-frame" title={S.frame(visual.title)} sandbox="allow-scripts" src={receiverUrl()} />
+  return <iframe ref={frame} className="visual-frame" title={S.frame(visual.title)} sandbox="allow-scripts" src={receiverUrl(origin)} />
 }
 
 export function VisualView({ api, topicId, state, onOpenSource, onSay }: {

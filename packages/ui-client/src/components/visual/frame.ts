@@ -1,9 +1,11 @@
 /**
  * [INPUT]: the page html a visual stores; the light/dark choice; whether the window is served over http (dev server, browser) or by the desktop shell's own scheme
- * [OUTPUT]: VISUAL_SCHEME, VISUAL_ORIGIN, VENDOR (served url → node_modules file), VENDOR_DIRS, D3_SHELL (the ESM wrapper the build writes), IMPORT_MAP, visualOrigin(), receiverUrl(), visualThemeCss(), pageDocument()
+ * [OUTPUT]: VISUAL_SCHEME, VISUAL_HOST (v + 16 lowercase hex), VENDOR (served url → node_modules file), VENDOR_DIRS, D3_SHELL (the ESM wrapper the build writes), IMPORT_MAP, visualHost(), visualOrigin() (a fresh host on every call in the shell), receiverUrl(), visualThemeCss(), pageDocument()
  * [POS]: the one description of what a visual page runs on. The shell's scheme handler (electron/visual.ts), the vite plugin and the host component all read it, so the
  *        import map, the vendored libraries and the head the page gets cannot drift apart. The page is an opaque-origin document: everything it
- *        loads comes from the visual origin (lumenvisual://localhost when the window is not served over http, i.e. the packaged shell; the dev server otherwise) and nothing else.
+ *        loads comes from the visual origin (lumenvisual://v<16 hex> when the window is not served over http, i.e. the packaged shell; the dev server otherwise) and nothing else.
+ *        The shell host is new for every mounted iframe: each document is its own site, so Chromium gives it its own renderer, and a page stuck in a long synchronous call
+ *        cannot hold the next document hostage (rollback or a fixed version opened in the same view, measured in the packaged app 2026-11-30)
  *        No imports and no top-level DOM access: the Electron main process loads this file too
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -22,7 +24,7 @@ export const VENDOR: Record<string, string> = {
 }
 export const VENDOR_DIRS: Record<string, string> = { 'vendor/katex/fonts/': 'katex/dist/fonts/' }
 export const D3_SHELL = 'vendor/d3.mjs'
-export const VISUAL_ORIGIN = `${VISUAL_SCHEME}://localhost`
+export const VISUAL_HOST = /^v[0-9a-f]{16}$/
 
 export const IMPORT_MAP = {
   imports: {
@@ -35,8 +37,12 @@ export const IMPORT_MAP = {
   },
 }
 
+export function visualHost(): string {
+  return 'v' + [...crypto.getRandomValues(new Uint8Array(8))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function visualOrigin(): string {
-  return window.location.protocol.startsWith('http') ? window.location.origin : VISUAL_ORIGIN
+  return window.location.protocol.startsWith('http') ? window.location.origin : `${VISUAL_SCHEME}://${visualHost()}`
 }
 
 export function receiverUrl(origin = visualOrigin()): string {

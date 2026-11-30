@@ -1,14 +1,14 @@
 /**
- * [INPUT]: src/components/visual/frame.ts (VISUAL_SCHEME, VISUAL_ORIGIN, receiver and kit paths, VENDOR, VENDOR_DIRS, D3_SHELL); protocols.ts (readInside, mimeType)
+ * [INPUT]: src/components/visual/frame.ts (VISUAL_SCHEME, VISUAL_HOST, receiver and kit paths, VENDOR, VENDOR_DIRS, D3_SHELL); protocols.ts (readInside, mimeType)
  * [OUTPUT]: isVisualReceiver(url), kitServed(rel), visualResponse(dist, receiverTemplate, url), snapshotRect(rect)
  * [POS]: the visual view's shell half, the Electron counterpart of Tauri's visual.rs, without Electron imports so tests reach it in plain Node.
- *        lumenvisual://localhost answers the receiver document and the kit under dist/visual-kit/: the kit's own .js/.mjs/.css as single file names (public/visual-kit/),
+ *        lumenvisual://v<16 hex> (a host the page draws for each iframe, so each document is its own site and renderer; localhost and any other host are refused) answers the receiver document (its %ORIGIN% is that same host) and the kit under dist/visual-kit/: the kit's own .js/.mjs/.css as single file names (public/visual-kit/),
  *        the exact VENDOR files, the d3 ESM shell, and single font file names (.woff2/.woff/.ttf) under a VENDOR_DIRS prefix (KaTeX fonts). Everything else is 404. Every answer carries Access-Control-Allow-Origin: null,
  *        because only the opaque-origin page may read the kit as modules. main.ts lets frames navigate to the receiver and nowhere else on this scheme;
  *        ipc.ts captures the rectangle snapshotRect accepts, the page's own iframe, and never chooses what to capture
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import { D3_SHELL, KIT_PATH, RECEIVER_PATH, VENDOR, VENDOR_DIRS, VISUAL_ORIGIN, VISUAL_SCHEME } from '../src/components/visual/frame.ts'
+import { D3_SHELL, KIT_PATH, RECEIVER_PATH, VENDOR, VENDOR_DIRS, VISUAL_HOST, VISUAL_SCHEME } from '../src/components/visual/frame.ts'
 import { mimeType, readInside, type FileResponse } from './protocols.ts'
 
 const MAX_SIDE = 4096
@@ -19,7 +19,7 @@ const HEADERS = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': 'n
 function visualUrl(url: string): URL | null {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === `${VISUAL_SCHEME}:` && parsed.host === 'localhost' && !parsed.username && !parsed.password ? parsed : null
+    return parsed.protocol === `${VISUAL_SCHEME}:` && VISUAL_HOST.test(parsed.host) && !parsed.username && !parsed.password ? parsed : null
   } catch { return null }
 }
 
@@ -39,7 +39,7 @@ export async function visualResponse(dist: string, receiverTemplate: string, url
   const parsed = visualUrl(url)
   if (!parsed) return missing
   if (isVisualReceiver(url)) {
-    return { status: 200, body: Buffer.from(receiverTemplate.replaceAll('%ORIGIN%', VISUAL_ORIGIN)), headers: { 'Content-Type': 'text/html; charset=utf-8', ...HEADERS } }
+    return { status: 200, body: Buffer.from(receiverTemplate.replaceAll('%ORIGIN%', `${VISUAL_SCHEME}://${parsed.host}`)), headers: { 'Content-Type': 'text/html; charset=utf-8', ...HEADERS } }
   }
   let pathname: string
   try { pathname = decodeURIComponent(parsed.pathname) } catch { return missing }

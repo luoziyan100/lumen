@@ -205,26 +205,26 @@ test('lumen://app serves only files under dist, with the CSP on HTML', async () 
   rmSync(dist, { recursive: true, force: true }); rmSync(join(dist, '..', 'secret.txt'), { force: true })
 })
 
-test('lumenvisual://localhost serves the receiver, the kit and the listed vendor files only, all with ACAO null', async () => {
+test('lumenvisual://v<16 hex> serves the receiver, the kit and the listed vendor files only, all with ACAO null', async () => {
   const dist = temp('visual'), kit = join(dist, 'visual-kit')
   for (const dir of ['vendor/three', 'vendor/katex/fonts', 'vendor/katex/fonts/sub', 'vendor/d3', 'vendor/extra']) mkdirSync(join(kit, dir), { recursive: true })
   for (const file of ['receiver.js', 'kit.css', 'CLAUDE.md', 'vendor/three/three.module.js', 'vendor/three/other.js', 'vendor/d3.mjs', 'vendor/d3/d3.min.js', 'vendor/katex/fonts/KaTeX_Main-Regular.woff2', 'vendor/katex/fonts/sub/x.woff2', 'vendor/extra/x.js']) writeFileSync(join(kit, file), 'x')
   writeFileSync(join(dist, 'index.html'), 'app')
   const template = '<script src="%ORIGIN%/visual-kit/receiver.js"></script>'
-  const receiver = await visualResponse(dist, template, 'lumenvisual://localhost/visual-receiver.html')
+  const receiver = await visualResponse(dist, template, 'lumenvisual://v0123456789abcdef/visual-receiver.html')
   assert.equal(receiver.status, 200)
-  assert.equal(Buffer.from(receiver.body!).toString(), '<script src="lumenvisual://localhost/visual-kit/receiver.js"></script>')
+  assert.equal(Buffer.from(receiver.body!).toString(), '<script src="lumenvisual://v0123456789abcdef/visual-kit/receiver.js"></script>')
   assert.equal(receiver.headers['Access-Control-Allow-Origin'], 'null')
   for (const rel of ['receiver.js', 'kit.css', 'vendor/three/three.module.js', 'vendor/d3.mjs', 'vendor/d3/d3.min.js', 'vendor/katex/fonts/KaTeX_Main-Regular.woff2']) {
-    const answer = await visualResponse(dist, template, `lumenvisual://localhost/visual-kit/${rel}`)
+    const answer = await visualResponse(dist, template, `lumenvisual://v0123456789abcdef/visual-kit/${rel}`)
     assert.equal(answer.status, 200, rel)
     assert.equal(answer.headers['Access-Control-Allow-Origin'], 'null', rel)
   }
-  assert.equal((await visualResponse(dist, template, 'lumenvisual://localhost/visual-kit/vendor/katex/fonts/KaTeX_Main-Regular.woff2')).headers['Content-Type'], 'font/woff2')
-  for (const url of ['lumenvisual://localhost/visual-kit/CLAUDE.md', 'lumenvisual://localhost/visual-kit/vendor/three/other.js', 'lumenvisual://localhost/visual-kit/vendor/extra/x.js',
-    'lumenvisual://localhost/visual-kit/vendor/katex/fonts/sub/x.woff2', 'lumenvisual://localhost/visual-kit/../index.html', 'lumenvisual://localhost/visual-kit/%2e%2e/index.html',
-    'lumenvisual://localhost/visual-kit/vendor/katex/fonts/..%2F..%2F..%2Findex.html', 'lumenvisual://localhost/index.html', 'lumenvisual://evil/visual-receiver.html',
-    'lumenvisual://localhost/visual-kit/missing.js', 'lumenvisual://localhost/visual-kit/%E0%A4%A.js', 'lumen://app/visual-receiver.html']) {
+  assert.equal((await visualResponse(dist, template, 'lumenvisual://v0123456789abcdef/visual-kit/vendor/katex/fonts/KaTeX_Main-Regular.woff2')).headers['Content-Type'], 'font/woff2')
+  for (const url of ['lumenvisual://v0123456789abcdef/visual-kit/CLAUDE.md', 'lumenvisual://v0123456789abcdef/visual-kit/vendor/three/other.js', 'lumenvisual://v0123456789abcdef/visual-kit/vendor/extra/x.js',
+    'lumenvisual://v0123456789abcdef/visual-kit/vendor/katex/fonts/sub/x.woff2', 'lumenvisual://v0123456789abcdef/visual-kit/../index.html', 'lumenvisual://v0123456789abcdef/visual-kit/%2e%2e/index.html',
+    'lumenvisual://v0123456789abcdef/visual-kit/vendor/katex/fonts/..%2F..%2F..%2Findex.html', 'lumenvisual://v0123456789abcdef/index.html', 'lumenvisual://evil/visual-receiver.html', 'lumenvisual://localhost/visual-receiver.html', 'lumenvisual://v0123456789ABCDEF0/visual-receiver.html',
+    'lumenvisual://v0123456789abcdef/visual-kit/missing.js', 'lumenvisual://v0123456789abcdef/visual-kit/%E0%A4%A.js', 'lumen://app/visual-receiver.html']) {
     const answer = await visualResponse(dist, template, url)
     assert.equal(answer.status, 404, url)
     assert.equal(answer.body, undefined, url)
@@ -233,8 +233,10 @@ test('lumenvisual://localhost serves the receiver, the kit and the listed vendor
   for (const rel of ['CLAUDE.md', 'sub/stage.js', '..js', '.hidden.js', 'vendor/katex/fonts/', 'vendor/katex/fonts/..', 'vendor/katex/fonts/x.js', 'vendor/katex/fonts/sub/x.woff2', 'vendor/three/other.js', 'vendor/x.js']) {
     assert.equal(kitServed(rel), false, rel)
   }
-  assert.ok(isVisualReceiver('lumenvisual://localhost/visual-receiver.html'))
-  for (const url of ['lumenvisual://localhost/visual-receiver.html?x=1', 'lumenvisual://localhost/visual-kit/receiver.js', 'lumenvisual://other/visual-receiver.html', 'lumen://app/visual-receiver.html', 'http://localhost/visual-receiver.html', 'nope']) {
+  assert.ok(isVisualReceiver('lumenvisual://v0123456789abcdef/visual-receiver.html'))
+  const other = await visualResponse(dist, template, 'lumenvisual://vfedcba9876543210/visual-receiver.html')
+  assert.equal(Buffer.from(other.body!).toString(), '<script src="lumenvisual://vfedcba9876543210/visual-kit/receiver.js"></script>', 'each host gets a receiver pointing at itself')
+  for (const url of ['lumenvisual://v0123456789abcdef/visual-receiver.html?x=1', 'lumenvisual://v0123456789abcdef/visual-kit/receiver.js', 'lumenvisual://other/visual-receiver.html', 'lumenvisual://localhost/visual-receiver.html', 'lumenvisual://v0123/visual-receiver.html', 'lumen://app/visual-receiver.html', 'http://localhost/visual-receiver.html', 'nope']) {
     assert.equal(isVisualReceiver(url), false, url)
   }
   rmSync(dist, { recursive: true, force: true })

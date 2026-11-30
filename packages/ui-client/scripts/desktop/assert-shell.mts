@@ -136,21 +136,21 @@ check('bridge: a real library id opens exactly library/<id>/<file>', opened.open
 await page.evaluate(() => (window as unknown as { lumen: { saveDiagnosticFile(n: string, c: string): Promise<unknown> } }).lumen.saveDiagnosticFile('../../d.json', '{"ok":true}'))
 check('bridge: a valid diagnostic save opens the dialog, cancel writes nothing', (await recorded(app)).saves.length === 1)
 
-// ---- Visual origin: lumenvisual://localhost serves the receiver and the listed kit only; frames reach only the receiver ----
-const KIT = 'lumenvisual://localhost/visual-kit/'
+// ---- Visual origin: lumenvisual://v<16 hex> serves the receiver and the listed kit only; frames reach only the receiver ----
+const HOST = 'lumenvisual://v0123456789abcdef', KIT = `${HOST}/visual-kit/`
 const served = await app.evaluate(async ({ BrowserWindow }, urls) => {
   const session = BrowserWindow.getAllWindows()[0]!.webContents.session
   return Promise.all(urls.map(async url => { const answer = await session.fetch(url); return { url, status: answer.status, acao: answer.headers.get('access-control-allow-origin') } }))
-}, ['lumenvisual://localhost/visual-receiver.html', `${KIT}stage.js`, `${KIT}kit.css`, `${KIT}vendor/three/three.module.js`, `${KIT}vendor/d3.mjs`, `${KIT}vendor/katex/fonts/KaTeX_Main-Regular.woff2`,
-  `${KIT}CLAUDE.md`, `${KIT}vendor/katex/katex.js`, `${KIT}../index.html`, `${KIT}%2e%2e/index.html`, 'lumenvisual://localhost/index.html', 'lumenvisual://other/visual-receiver.html'])
+}, [`${HOST}/visual-receiver.html`, `${KIT}stage.js`, `${KIT}kit.css`, `${KIT}vendor/three/three.module.js`, `${KIT}vendor/d3.mjs`, `${KIT}vendor/katex/fonts/KaTeX_Main-Regular.woff2`,
+  `${KIT}CLAUDE.md`, `${KIT}vendor/katex/katex.js`, `${KIT}../index.html`, `${KIT}%2e%2e/index.html`, `${HOST}/index.html`, 'lumenvisual://other/visual-receiver.html', 'lumenvisual://localhost/visual-receiver.html'])
 check('visual: the receiver, kit files, listed vendor files, the d3 shell and a KaTeX font answer 200 with Access-Control-Allow-Origin: null', served.slice(0, 6).every(answer => answer.status === 200 && answer.acao === 'null'), served.slice(0, 6))
-check('visual: unlisted files, other vendor files, .. and other paths or hosts answer 404', served.slice(6).every(answer => answer.status === 404), served.slice(6))
+check('visual: unlisted files, other vendor files, .., other paths, localhost and other hosts answer 404', served.slice(6).every(answer => answer.status === 404), served.slice(6))
 await page.evaluate(urls => urls.forEach(url => { const frame = document.createElement('iframe'); frame.sandbox.add('allow-scripts'); frame.src = url; frame.className = 'probe-visual'; document.body.append(frame) }),
-  ['lumenvisual://localhost/visual-receiver.html', `${KIT}stage.js`])
+  [`${HOST}/visual-receiver.html`, `${KIT}stage.js`, 'lumenvisual://localhost/visual-receiver.html'])
 await page.waitForTimeout(1500)
 const visualFrames = page.frames().map(frame => frame.url()).filter(url => url.startsWith('lumenvisual:'))
 await page.evaluate(() => document.querySelectorAll('.probe-visual').forEach(frame => frame.remove()))
-check('visual: a frame may load the receiver and nothing else on lumenvisual:', visualFrames.length === 1 && visualFrames[0] === 'lumenvisual://localhost/visual-receiver.html', visualFrames)
+check('visual: a frame may load the receiver on a v<16 hex> host and nothing else on lumenvisual: (not localhost)', visualFrames.length === 1 && visualFrames[0] === `${HOST}/visual-receiver.html`, visualFrames)
 const shot = await page.evaluate(() => (window as unknown as { lumen: { visualSnapshot(rect: object): Promise<string> } }).lumen.visualSnapshot({ x: 10, y: 20, width: 300, height: 200 }))
 const png = Buffer.from(shot, 'base64'), scale = await app.evaluate(({ screen, BrowserWindow }) => screen.getDisplayMatching(BrowserWindow.getAllWindows()[0]!.getBounds()).scaleFactor)
 check('visual: visualSnapshot returns a PNG of exactly the asked rectangle', png.subarray(1, 4).toString() === 'PNG' && png.readUInt32BE(16) === 300 * scale && png.readUInt32BE(20) === 200 * scale, { width: png.readUInt32BE(16), height: png.readUInt32BE(20), scale })

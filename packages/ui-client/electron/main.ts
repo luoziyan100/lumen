@@ -4,7 +4,7 @@
  * [POS]: the thin shell's entry. It never owns the Mastra service (launchd does); it finds it, hands the identity to the trusted top page only,
  *        and keeps every other page, frame and window out. An explicit data root gets its own persistent partition, as Tauri's per-root WebKit store did.
  *        IsolateSandboxedIframes is pinned on (Electron 45 already defaults to it): an opaque-origin widget runs in its own renderer, so `while (true) {}` there leaves this page answering.
- *        The visual page (lumenvisual://localhost) is another site, so it gets its own renderer too
+ *        Every visual page has its own host (lumenvisual://v<16 hex>), so each is its own site with its own renderer, apart from this page and from each other
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { app, BrowserWindow, Menu, protocol, session, shell, type Session } from 'electron'
