@@ -6,10 +6,11 @@
  *           「循环超过 1 秒被打断」 with the page's own line and column within 2 seconds of the loop starting, the host then switches views within 1 second, and the failure look carries the line;
  *           the breaker: a version left marked opening (the app froze on it) is not run, the 「这一版卡住了」 line shows with 回到上一版 / 请 AI 修正 / 仍然打开, one look { failed, hung } is posted;
  *           回到上一版 opens the working version as usual; 仍然打开 runs the hung one, and a mark left again is caught again on the next open; a new version is untouched by the old mark;
+ *           an open answered 409 (the shown version went stale) runs nothing and refetches before opening;
  *           the live theme: switching the app to dark and back repaints visual-fixture-page's THEME_PAGE in the same document (same birth token, the param kept, one repaint per switch),
  *           its canvas takes the theme's red through stage.color and its SVG fill="var(--lm-blue)" follows
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; it writes the breaker's mark through the service's own store to stand in for a frozen app.
- *        The real freeze (a backtracking regex the guard cannot reach, the app killed and reopened) is proven in the packaged test app, not here.
+ *        The real freeze (an exponential recursion the guard cannot reach, the app killed and reopened) is proven in the packaged test app, not here.
  *        Run: node --experimental-strip-types ui-assert-visual-guard.mts <evidence-dir> [--webkit]
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -142,6 +143,20 @@ try {
   const fresh = await write(page, 'ok')
   await rendered(page, fresh)
   check(`${prefix}保险丝：新的一版不受旧记号影响`, !(await page.locator('.visual-hung').count()) && fresh > hungVersion)
+  const seen: string[] = []
+  page.on('response', response => {
+    const url = response.url(), method = response.request().method()
+    if (method === 'POST' && /\/visuals\/[^/]+\/open$/.test(url)) seen.push(`open:${response.status()}:${JSON.parse(response.request().postData() ?? '{}').version}`)
+    if (method === 'GET' && /\/visuals\/[^/?]+(\?|$)/.test(url)) seen.push('refetch')
+  })
+  await page.locator(tabLabel(S.views.reading)).click()
+  const behind = await h.writeBehind('ok2')
+  const mark = (await messages(page)).length
+  await page.locator(tabLabel(S.views.visual)).click()
+  await rendered(page, behind)
+  const staleAt = seen.indexOf(`open:409:${fresh}`), next = seen.indexOf(`open:200:${behind}`)
+  const hellos = (await messages(page)).slice(mark).filter(m => m.type === 'lumen:hello').length
+  check(`${prefix}保险丝：显示的一版已过时（open 答 409）时不运行它，重取后打开新的一版`, staleAt >= 0 && next > staleAt && seen.slice(staleAt, next).includes('refetch') && hellos === 1, `${seen.join(' ')}；hello ${hellos} 次`)
   await writeFile(`${out}/${prefix}guard-messages.json`, JSON.stringify(await messages(page), null, 1))
   await context.close()
   await h.finish()

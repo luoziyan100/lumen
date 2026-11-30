@@ -3,7 +3,7 @@
  *          assert-env's root and port guards; zh's studio catalog
  * [OUTPUT]: startVisualHarness({ root, port, webkit, pages }) → a running fixture service + vite + browser and the helpers a Visuals assert needs: write(page, name) (the model, cued by
  *           「PAGE:<name>」, runs the page's data script with run_code and hands the page to visual_write), rendered(page, version), frameOf, waitFor, sayInSprite, closeSprite, tabLabel,
- *           messages (the host's received postMessages), shownVersion, lookRow, openStudio(viewport, { dark }) (a fresh context on the topic), check / results, and finish() that prints, stops everything and wipes the root;
+ *           messages (the host's received postMessages), shownVersion, lookRow, openStudio(viewport, { dark }) (a fresh context on the topic), writeBehind(name) (the same write from a server-side session the open page does not watch, so its shown version goes stale), check / results, and finish() that prints, stops everything and wipes the root;
  *           FixtureVisual (a page with its data script, files and sealed answers)
  * [POS]: the shared bench of the frozen-fixture asserts (ui-assert-visual-guard.mts, ui-assert-visual-narrow.mts). It swaps the model network only and touches no product protocol;
  *        ui-assert-visuals.mts keeps its own model because its flow starts from the Materials row's 「做可视化」, not from a cue
@@ -147,5 +147,11 @@ export async function startVisualHarness({ root: wanted, port, webkit: useWebkit
     await rm(root, { recursive: true, force: true })
     process.exit(failed === 0 ? 0 : 1)
   }
-  return { S, studio, db, seeded, check, shownVersion, lookRow, tabLabel, frameOf, waitFor, sayInSprite, closeSprite, messages, rendered, write, openStudio, finish }
+  async function writeBehind(name: string): Promise<number> {
+    const taskId = `behind${++calls}`
+    await service.catalog.createSession(TOPIC_ID, taskId)
+    await (await service.application.session(TOPIC_ID, taskId)).sendMessage({ content: `PAGE:${name}` })
+    return shownVersion()
+  }
+  return { S, studio, db, seeded, check, writeBehind, shownVersion, lookRow, tabLabel, frameOf, waitFor, sayInSprite, closeSprite, messages, rendered, write, openStudio, finish }
 }

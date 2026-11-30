@@ -17,7 +17,8 @@
  *        The breaker: before the page document is sent, the service marks the version opening (POST …/open, all breaker calls in one serial chain so a remount cannot reorder them);
  *        the mark goes when the page answers (rendered or any look) or the stage unmounts. A frozen or killed app never clears it, so the next open answers hung: the page is not run,
  *        the line shows, and the open that found the hang posts one look { failed, hung, errors: [visualHung] }. 仍然打开 forces this version for this view; a hang after that is caught again.
- *        The mark lives in the service, not in the WebView's storage, so it survives a renderer that froze before it could write and a change of shell
+ *        The mark lives in the service, not in the WebView's storage, so it survives a renderer that froze before it could write and a change of shell. A version the service no longer
+ *        shows (409 on open) is never run: the stage asks useVisuals to refetch, so a stale hung page cannot freeze the app again (found in the packaged app, 2026-11-30)
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { useEffect, useRef, useState } from 'react'
@@ -76,17 +77,18 @@ async function snapshot(frame: HTMLIFrameElement): Promise<string | null> {
   return png ? `data:image/png;base64,${png}` : null
 }
 
-function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFailed, onHung }: {
+function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFailed, onHung, onStale }: {
   api: LumenApi; topicId: string; visual: Visual; theme: VisualTheme; basis: boolean; force: boolean
   onOpenSource: (itemId: string, page?: number) => void
   onFailed: (message: string | null) => void
   onHung: (key: string) => void
+  onStale: () => void
 }) {
   const S = useT().studio.visual
   const frame = useRef<HTMLIFrameElement>(null)
   const bets = useRef<Record<string, VisualBet>>(visual.bets)
-  const basisRef = useRef(basis), themeRef = useRef(theme), jump = useRef(onOpenSource), shown = useRef(visual)
-  basisRef.current = basis; themeRef.current = theme; jump.current = onOpenSource; shown.current = visual
+  const basisRef = useRef(basis), themeRef = useRef(theme), jump = useRef(onOpenSource), stale = useRef(onStale), shown = useRef(visual)
+  basisRef.current = basis; themeRef.current = theme; jump.current = onOpenSource; stale.current = onStale; shown.current = visual
 
   useEffect(() => { frame.current?.contentWindow?.postMessage({ type: 'lumen:basis', on: basis }, '*') }, [basis])
   useEffect(() => { frame.current?.contentWindow?.postMessage({ type: 'lumen:theme', theme, css: visualThemeCss(theme) }, '*') }, [theme])
@@ -99,6 +101,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
     void gate.then(open => {
       if (open.run) return
       clearTimeout(stall)
+      if (!open.hung) { stale.current(); return }
       onHung(`${visual.id}:${visual.version}`)
       if (open.first) void postVisualLook(api, topicId, visual.itemId, { version: visual.version, png: null, width: 1, height: 1,
         report: { failed: true, hung: true, errors: [MODEL_TEXT.visualHung], warnings: [], theme: themeRef.current } }).catch(() => {})
@@ -212,7 +215,7 @@ export function VisualView({ api, topicId, state, onOpenSource, onSay }: {
         <Button variant="secondary" size="sm" onClick={() => void onSay(MODEL_TEXT.visualFix(visual.title, visual.version, MODEL_TEXT.visualHung, visual.itemId)).then(message => setNote(message ?? ''))}>{S.fix}</Button>
         <Button variant="ghost" size="sm" onClick={() => { setForced(key); setHung(null) }}>{S.openAnyway}</Button>
       </div>
-      : <Stage key={key} api={api} topicId={topicId} visual={visual} theme={theme} basis={basis} force={forced === key} onOpenSource={onOpenSource} onFailed={onFailed} onHung={onHung} />}
+      : <Stage key={key} api={api} topicId={topicId} visual={visual} theme={theme} basis={basis} force={forced === key} onOpenSource={onOpenSource} onFailed={onFailed} onHung={onHung} onStale={state.refresh} />}
     {failure !== null && <div className="visual-failed" role="status" title={failure}>
       <span>{S.failed}</span>
       <Button variant="secondary" size="sm" onClick={() => void fix()}>{S.fix}</Button>

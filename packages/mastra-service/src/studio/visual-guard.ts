@@ -9,7 +9,7 @@
  *        the first call in a synchronous stretch arms a clock and queues a microtask that disarms it; a later call that finds the clock armed for more than LOOP_LIMIT_MS
  *        posts lumen:diag (the reason with the original line, column and function, because WebKit reports a sandboxed page's own errors as "Script error.") and throws.
  *        Any await or yield runs the microtask, so an async loop that waits never trips it, and no timer is involved, so a throttled background window cannot trip it either.
- *        Out of reach: one long synchronous call (a backtracking regex, a huge sort), loops inside the kit or vendor code, and a loop that only awaits settled promises.
+ *        Out of reach: one long synchronous call (deep recursion with no loop, a huge sort; JavaScriptCore caps regex backtracking itself), loops inside the kit or vendor code, and a loop that only awaits settled promises.
  *        Only the page's inline classic and module scripts are guarded; positions are computed on the original page so a report points at what the model wrote.
  *        parseScript, walk and position are shared with visual-check.ts's color scan, so both read the same syntax tree and name the same page line
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md

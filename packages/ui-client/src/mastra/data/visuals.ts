@@ -2,7 +2,8 @@
  * [INPUT]: LumenApi's authenticated request and headers (client.ts); the catalog's requestFailed text (i18n); the visual shapes of mastra-service studio/visual-types.ts
  * [OUTPUT]: the visual routes as functions over one LumenApi: visualList (which materials have a visual; an older service reads as none), visualVersion (one visual by ETag:
  *           unchanged answers visual=null, none yet answers missing), placeBet (the verdict and reveal of one guess), rollbackVisual, postVisualLook (the app's PNG and self-check report),
- *           openVisual / visualOpened (the breaker: ask before running a version, an older service answers run; clear the mark once the page answered);
+ *           openVisual / visualOpened (the breaker: ask before running a version, an older service answers run, a version the service no longer shows (409) answers do-not-run
+ *           and not hung, so the host refetches instead of running a stale page; clear the mark once the page answered);
  *           re-exports Visual, VisualBet, VisualOpen, VisualSummary
  * [POS]: the visual's part of the data layer, kept beside client.ts instead of inside it so the visual work adds a file. The person never writes a visual: bets, rollback, looks and the breaker's marks only
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -42,7 +43,11 @@ export function postVisualLook(api: LumenApi, topicId: string, itemId: string, b
 
 export async function openVisual(api: LumenApi, topicId: string, itemId: string, body: { version: number; force?: boolean }): Promise<VisualOpen> {
   try { return await api.request<VisualOpen>(`${path(topicId, itemId)}/open`, 'POST', body) }
-  catch (error) { if (error instanceof RequestError && error.routeMissing) return { run: true, hung: false, first: false }; throw error }
+  catch (error) {
+    if (error instanceof RequestError && error.routeMissing) return { run: true, hung: false, first: false }
+    if (error instanceof RequestError && error.status === 409) return { run: false, hung: false, first: false }
+    throw error
+  }
 }
 
 export function visualOpened(api: LumenApi, topicId: string, itemId: string, version: number) {

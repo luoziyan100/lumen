@@ -5,14 +5,15 @@
  *           scaled (.lm-fit has no transform), every visible text and every axis tick renders at 11px or more (superscript notes excepted), nothing overflows sideways, the page scrolls
  *           at its own size and the question slot sticks to the viewport's bottom edge; after scrolling to the end and betting, the stage's top edge is back on screen above the card and
  *           the card with its result is whole; the kit self-check of that first look has no error, its screen entry passes and its type floor finds no small text; light and dark;
- *           at 1100×760 with both panes open (the 626-wide centre, tiny tier) the page is not scaled either and its text keeps the same floor; a screenshot of every pass
+ *           at 1100×760 with both panes open (the 626-wide centre, tiny tier) the page is not scaled either and its text keeps the same floor; then, with the version marked as left
+ *           opening, each size and scheme shows only the one hung line with 请 AI 修正 and 仍然打开 (one version, so no 回到上一版) on one row; a screenshot of every pass and every hung row
  * [POS]: the B5 acceptance. It swaps the model network only and touches no product protocol.
  *        Run: node --experimental-strip-types ui-assert-visual-narrow.mts <evidence-dir> [--webkit] [--html page.html --spec spec.json]
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { mkdir, readFile } from 'node:fs/promises'
 import { BB_VISUAL } from './visual-bb-page.ts'
-import { startVisualHarness, type FixtureVisual } from './visual-assert-harness.ts'
+import { TOPIC_ID, startVisualHarness, type FixtureVisual } from './visual-assert-harness.ts'
 
 const out = process.argv[2]
 if (!out) throw new Error('evidence dir required')
@@ -85,6 +86,19 @@ try {
       check(`${tag}：中栏 ${before.width}px 是 ${before.tier} 档，不缩放，字与刻度不小于 ${FLOOR}px，无横向溢出`, !before.transform && before.smallest[0]!.px >= FLOOR && before.minTick >= FLOOR && !before.overflow,
         JSON.stringify({ tier: before.tier, transform: before.transform, smallest: before.smallest, overflow: before.overflow }))
     }
+    await context.close()
+  }
+  h.studio.visuals.open(TOPIC_ID, h.seeded.pdf, { version, force: false })
+  for (const [w, hgt, dark] of passes) {
+    const tag = `${prefix}${w}×${hgt} ${dark ? 'dark' : 'light'} both-panes`
+    const { context, page } = await h.openStudio({ width: w, height: hgt }, { dark })
+    await page.locator(tabLabel(S.views.visual)).click()
+    await page.waitForSelector('.visual-hung', { timeout: 15000 })
+    await closeSprite(page)
+    const row = await page.evaluate(() => { const el = document.querySelector('.visual-hung')!, r = el.getBoundingClientRect()
+      return { text: el.querySelector('span')?.textContent, buttons: [...el.querySelectorAll('button')].map(b => b.textContent), oneLine: [...el.children].every(c => Math.abs(c.getBoundingClientRect().top - el.children[0]!.getBoundingClientRect().top) < 8), inside: r.width > 0 && r.right <= innerWidth, frame: !!document.querySelector('.visual-frame') } })
+    await page.screenshot({ path: `${out}/${prefix}${w}x${hgt}-${dark ? 'dark' : 'light'}-hung.png` })
+    check(`${tag}：卡住的一版只显示「${S.visual.hung}」与「${S.visual.fix}」「${S.visual.openAnyway}」（只有一版，没有回到上一版），一行排下，不运行页面`, row.text === S.visual.hung && JSON.stringify(row.buttons) === JSON.stringify([S.visual.fix, S.visual.openAnyway]) && row.oneLine && row.inside && !row.frame, JSON.stringify(row))
     await context.close()
   }
   await h.finish()
