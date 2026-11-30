@@ -1,7 +1,7 @@
 /**
  * [INPUT]: Vite、React、正式或显式 Mastra 数据目录
  * [OUTPUT]: 开发服务和桌面网页构建配置；Excalidraw 字体自托管在同源 excalidraw/fonts/，构建时删掉它的 esm.sh 字体回退源（#12609，写法变了构建失败）；Excalidraw 预先进依赖优化，开发时第一次打开白板不再整页重载
- * [POS]: 浏览器开发入口；只注入私有 Mastra 发现身份，失败显示可重试错误，无旧 WS 回退
+ * [POS]: 浏览器开发入口，也是 desktop:dev 的页面来源；只注入私有 Mastra 发现身份（桌面壳在场时 shell/desktop.ts 以壳给的为准），失败显示可重试错误，无旧 WS 回退
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { fileURLToPath } from 'node:url'
@@ -42,14 +42,14 @@ function injectMastraConnection(): Plugin {
 }
 
 // 生产 web 版(公开 demo)注入严格 CSP:script-src 'self' 挡 XSS 注入外部/inline 脚本偷 key —— 根本防线。
-// 只在 build 生效(apply:'build'),不影响 vite dev 的 HMR。Tauri 桌面版走 tauri.conf.json 自己的 CSP。
+// 只在 build 生效(apply:'build'),不影响 vite dev 的 HMR。桌面壳另由 electron/protocols.ts 以响应头下发 CSP,两者同时生效。
 function injectCsp(): Plugin {
   const csp = [
     "default-src 'self'",
     "script-src 'self'", // 无 unsafe-inline/eval:内联与外部脚本都被挡,XSS 偷不到 localStorage/sessionStorage
     "connect-src 'self' http://127.0.0.1:* http://localhost:*",
     "img-src 'self' data: blob:",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net", // 字体 CDN(与 Tauri CSP 对齐);style 不能执行 JS
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net", // 字体 CDN(与桌面 CSP 对齐);style 不能执行 JS
     "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
     "object-src 'none'",
     "base-uri 'self'",
@@ -107,7 +107,7 @@ function stripExcalidrawEsmFallback(): Plugin {
   }
 }
 
-// Tauri 期望固定 dev 端口
+// 桌面开发联调(electron/dev.ts)期望固定 dev 端口
 // 设计系统以 file: 依赖链接在仓库外；开发服务器需显式允许读取其真实目录。
 const designSystemRoot = fileURLToPath(new URL('.', import.meta.resolve('yan-design-system/tokens.css'))).replace(/\/css\/$/, '')
 

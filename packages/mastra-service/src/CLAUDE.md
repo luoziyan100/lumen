@@ -10,7 +10,7 @@
 
 - `drain.ts`：按受信 Controller 的父任务 resourceId 等待主/子模型输出持久化，使停止先排空再取消快照；关闭时排空全部运行，单任务停止不等待其他会话。
 - Error responses (i18n I6): every product error carries a stable `code` (and `params` when the text has values) next to the Chinese `error`; the error classes (`StudioError`, settings/catalog/diagnostics errors) take the code as a constructor argument. Codes live only in `http/error-codes.ts`. Model-facing text is unchanged.
-- `server.ts`：认证保护的官方 HTTP/SSE 与产品入口；模型/角色/资料共用配置写锁，运行/待答时拒绝修改，资料库上传进 `/lumen/library` 并可引用到主题，主题会话经 `/lumen/topics/:id/sessions` 建立；启动先 `deletion.resume()` 补完中断的删除再开放路由，挂载 `http/lifecycle`；请求超限明确返回 413（code `upload.too_large`, params `{ limit }`），残缺附件包返回可重试的 400，未知错误仅在服务日志记录脱敏原因，不记录请求正文或凭证。
+- `server.ts`：认证保护的官方 HTTP/SSE 与产品入口；带 Origin 的请求只放行 `DESKTOP_ORIGINS`（Electron 壳 `lumen://app`，Tauri 两个源留到换壳稳定后删），start.ts 与默认值共用这一份；模型/角色/资料共用配置写锁，运行/待答时拒绝修改，资料库上传进 `/lumen/library` 并可引用到主题，主题会话经 `/lumen/topics/:id/sessions` 建立；启动先 `deletion.resume()` 补完中断的删除再开放路由，挂载 `http/lifecycle`；请求超限明确返回 413（code `upload.too_large`, params `{ limit }`），残缺附件包返回可重试的 400，未知错误仅在服务日志记录脱敏原因，不记录请求正文或凭证。
 - 模型设置：保存期间暂停新执行请求，已有研究或待回答问题拒绝热切换；版本化网关避免同名模型复用旧地址缓存。新会话自动恢复原生待回答问题与待审批卡(批准走官方路由的持久审批分支)；用户停止持久取消，退出应用保留。
 
 - `config.ts`：只读解析当前有效模型档案，地址经 providers.ts 规整，凭证不进入日志或迁移输出。

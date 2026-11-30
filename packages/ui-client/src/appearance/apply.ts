@@ -6,7 +6,7 @@
  */
 
 import type { ResolvedTheme } from './types.ts'
-import { isTauri, invoke } from '@tauri-apps/api/core'
+import { desktop } from '../shell/desktop.ts'
 
 const APPLIED_TOKEN_KEYS = 'data-lumen-appearance-keys'
 
@@ -28,7 +28,7 @@ export function applyTheme(resolved: ResolvedTheme): void {
 
   // --- 明暗模式贯通网页控件与桌面标题栏 ---
   root.style.colorScheme = resolved.colorScheme
-  if (isTauri()) void invoke('set_window_theme', { dark: resolved.colorScheme === 'dark' }).catch(() => {})
+  void desktop()?.setWindowTheme(resolved.colorScheme === 'dark').catch(() => {})
 
   // 清除上一轮 setProperty 的键（避免皮肤切换残留）
   const prevRaw = root.getAttribute(APPLIED_TOKEN_KEYS)

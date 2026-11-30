@@ -1,7 +1,7 @@
 /**
- * [INPUT]: React、StudioApp（白板工作台外壳）、唯一 Mastra 服务发现、皮肤与独立桌面 SpriteDesktopApp、i18n (the stored language loads before the first render)
- * [OUTPUT]: 当前只渲染主窗口；桌面功能常量开启后才识别独立入口，该入口不读取服务连接
- * [POS]: 应用唯一入口；入口选择两个独立根，桌面精灵不挂载服务发现钩子，主窗口仍保留原有冷启动与重试行为
+ * [INPUT]: React、StudioApp（白板工作台外壳）、shell/desktop.ts 的服务连接（桌面由壳给，浏览器开发由 vite 注入）、皮肤、i18n (the stored language loads before the first render)
+ * [OUTPUT]: 渲染唯一主窗口
+ * [POS]: 应用唯一入口；保留原有冷启动与重试行为。桌面精灵已随换壳删除（基于 main@6f4f8df 可从 git 找回）
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { StrictMode } from 'react'
@@ -10,15 +10,13 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Connection } from './mastra/data/client'
 import { bootstrapLocale, errorText, useT } from './i18n/index.ts'
 import { keepLiveConnection, refreshConnection, retryConnection } from './mastra/data/connection'
+import { initialConnection, onConnection } from './shell/desktop.ts'
 import { Button } from '@cloudflare/kumo/components/button'
 /** Stands for "no service was discovered" until the catalog can say it in the chosen language */
 const NO_SERVICE = 'lumen:no-service'
 const MastraApp = lazy(() => import('./mastra/studio/StudioApp').then(module => ({ default: module.StudioApp })))
-const connection = (window as Window & { __LUMEN_MASTRA__?: Connection }).__LUMEN_MASTRA__ ?? { baseUrl: '', token: '', error: NO_SERVICE }
+const connection = initialConnection() ?? { baseUrl: '', token: '', error: NO_SERVICE }
 import { bootstrapAppearance } from './appearance'
-import { useDesktopSpritePreference } from './mastra/studio/sprite-desktop/bridge'
-import { DESKTOP_SPRITE_ENABLED } from './mastra/studio/sprite-desktop/preference'
-import { SpriteDesktopApp } from './mastra/studio/sprite-desktop/App'
 import 'yan-design-system/fonts.css'
 import 'yan-design-system/tokens.css'
 import 'yan-design-system/base.css'
@@ -29,19 +27,15 @@ import './styles.css'
 import './mastra/views/workbench.css'
 import './appearance/fonts.css'
 
-const isSpriteDesktopWindow = DESKTOP_SPRITE_ENABLED && new URLSearchParams(window.location.search).get('sprite-desktop') === '1'
-
 function MainAppRoot() {
   const B = useT().boot
-  useDesktopSpritePreference()
   const [current, setCurrent] = useState(connection)
   useEffect(() => {
     const apply = (next: Connection) => setCurrent(previous => keepLiveConnection(previous, next))
-    const listener = (event: Event) => apply((event as CustomEvent<Connection>).detail)
-    window.addEventListener('lumen-mastra-connection', listener)
-    const injected = (window as Window & { __LUMEN_MASTRA__?: Connection }).__LUMEN_MASTRA__
+    const stop = onConnection(apply)
+    const injected = initialConnection()
     if (injected) apply(injected)
-    return () => window.removeEventListener('lumen-mastra-connection', listener)
+    return stop
   }, [])
   useEffect(() => {
     if (current.error || !current.baseUrl || !current.token) return retryConnection()
@@ -51,11 +45,10 @@ function MainAppRoot() {
 }
 
 bootstrapAppearance()
-const Root = isSpriteDesktopWindow ? SpriteDesktopApp : MainAppRoot
 
 // The stored language (English on first launch) is loaded before the first paint, so nothing flashes in the wrong language
 void bootstrapLocale().finally(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Root />
+    <MainAppRoot />
   </StrictMode>,
 ))

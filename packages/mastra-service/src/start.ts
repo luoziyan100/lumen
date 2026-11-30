@@ -8,7 +8,7 @@ import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { serve } from '@hono/node-server'
-import { createHttpService } from './server.ts'
+import { createHttpService, DESKTOP_ORIGINS } from './server.ts'
 import { openSettingsStore } from './settings/store.ts'
 import { acquireServiceLock } from './deployment/lock.ts'
 import { publishDiscovery, removeDiscovery } from './deployment/discovery.ts'
@@ -50,7 +50,7 @@ try {
     finally { await settings.close() }
   }
   service = await createHttpService({ dataRoot: root, token: identity, exclusiveStartup: true,
-    allowedOrigins: ['tauri://localhost', 'http://tauri.localhost', ...(devOrigin ? [devOrigin] : [])],
+    allowedOrigins: [...DESKTOP_ORIGINS, ...(devOrigin ? [devOrigin] : [])],
     research: { openAlexKey: process.env.OPENALEX_API_KEY, tavilyKey: process.env.TAVILY_API_KEY } })
   network = serve({ fetch: service.app.fetch, hostname: '127.0.0.1', port: 0 })
   if (!network.listening) await new Promise<void>((done, fail) => { network!.once('listening', done); network!.once('error', fail) })

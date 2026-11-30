@@ -1,13 +1,13 @@
 # Lumen — 本机论文研究工作台
 
-Mastra 1.85.0 + Memory 1.41.2 + LibSQL 1.31.1 + Hono + React 19 + Vite + Tauri 2 + Excalidraw 0.18.0-9fbeaed
+Mastra 1.85.0 + Memory 1.41.2 + LibSQL 1.31.1 + Hono + React 19 + Vite + Electron 45.5.0 + Excalidraw 0.18.0-9fbeaed
 
 产物是可审阅的文件。Mastra 管执行、消息和恢复；Lumen 管主题、资料库、白板、研究工具、材料边界与桌面交互。
 
 ```text
 packages/
 ├── mastra-service/  # 唯一服务：原生 Controller/Agent/Memory 与研究领域
-└── ui-client/       # 官方 HTTP/SSE 客户端与 Tauri 薄壳
+└── ui-client/       # 官方 HTTP/SSE 客户端与 Electron 薄壳
 doc/                 # 架构与设计决策，mastra/ 为当前运行架构
 briefs/              # 实施记录与历史工作线
 scripts/             # 开发进程组合；旧测试矩阵脚本只保留历史核查
@@ -38,19 +38,19 @@ npm run dev          # 默认 ~/.lumen-studio-dev；浏览器 localhost:5180
 npm run typecheck
 npm test
 npm run verify       # 当前两包行为验证 + 主题合同
-npm run tauri:build -w packages/ui-client
+npm run desktop:build -w packages/ui-client
 ```
 
 服务安装使用显式 Node/工程/数据根，见 `packages/mastra-service/scripts/CLAUDE.md`。正式常驻使用 launchd，禁止 nohup。
 
-桌面交付流程（改 UI 后必做，不要问，默认做）：`pkill -x Lumen` → `npm run tauri:build -w packages/ui-client` → 以构建日志「Finished … bundles」给出的 Lumen.app 路径为准（默认 `packages/ui-client/src-tauri/target/release/bundle/macos/Lumen.app`）→ `rm -rf /Applications/Lumen.app && ditto <该路径> /Applications/Lumen.app` → `shasum -a 256` 比对两处 `Contents/MacOS/Lumen` 一致 → `open /Applications/Lumen.app`。只改服务逻辑不必重装壳，重启 launchd 即可。旧形态 com.lumen.research 包已删除。
+桌面交付流程（改 UI 后必做，不要问，默认做）：`pkill -x Lumen` → `npm run desktop:build -w packages/ui-client` → 产物 `packages/ui-client/target/desktop/mac-arm64/Lumen.app`（以 electron-builder 日志里 signing 行的 file= 为准）→ `rm -rf /Applications/Lumen.app && ditto <该路径> /Applications/Lumen.app` → `shasum -a 256` 比对两处 `Contents/Resources/app.asar` 一致（UI 与壳代码都在 asar 里；`Contents/MacOS/Lumen` 是 Electron 本体，换版本才变）→ `open /Applications/Lumen.app`。只改服务逻辑不必重装壳，重启 launchd 即可。旧形态 com.lumen.research 包已删除。2026-11-30 起壳是 Electron（Tauri 源码基于 main@6f4f8df 可找回）：首次装 Electron 版前先重启正式服务，服务白名单才认 `lumen://app`；Electron 的 localStorage 在 `~/Library/Application Support/Lumen`，不继承 Tauri 的 WebKit 存储。测试副本必须换身份（`LumenEl` / `com.lumen.studio.eltest`），见 `packages/ui-client/electron/CLAUDE.md`。
 
 ## 维护法则
 
 - 源文件保留 INPUT/OUTPUT/POS；结构变化同步所在目录和父级 `CLAUDE.md`。
-- UI 使用现有 Kumo 与 tokens，明暗基线与玻璃/纸面皮肤共用 appearance 管道；控件和文档岛保留实色表面。PDF 固定 4.10.38，保留 WebKit 可用的资源配置。
+- UI 使用现有 Kumo 与 tokens，明暗基线与玻璃/纸面皮肤共用 appearance 管道；控件和文档岛保留实色表面。PDF 固定 4.10.38（浏览器版仍可能跑在 WebKit）。
 - Node 直接运行 TypeScript，只使用可擦除语法；不引入 enum 或构造器参数属性。
-- 应用内全身精灵是当前唯一形态；桌面能力代码保留但由Rust/前端集中常量关闭，不创建桌面窗或注册观察者，设置入口隐藏。关窗留后台、Dock重开，系统退出结束壳进程。
+- 应用内全身精灵是唯一形态；桌面精灵已随 Tauri 壳删除（基于 main@6f4f8df 可从 git 找回）。关窗留后台、Dock 重开，⌘Q 与系统退出结束壳进程。沙箱 iframe（widget）在独立渲染进程里跑，页内死循环不冻主界面。
 - 不建立第二套调度、消息库或执行事件协议。领域算法可以独立，原生生命周期差异用有证据的窄适配修正。
 - 测试经过实际 Controller、存储、文件和 HTTP；可控模型网络用来验证机制，不能冒充真实模型研究验收。
 - 旧 WS/core/runtime 与旧测试已退役，原用户基线的删除前文件有逐项 SHA256 备份；S2 起项目模型、旧导入/legacy 诊断与旧工作台外壳也已退场（备份见 `~/Workspace/tmp/studio-retired/2026-11-12-S2/`）。历史设计文档不作为当前执行合同。

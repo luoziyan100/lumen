@@ -6,7 +6,7 @@
  */
 import { errorText, useT } from '../../i18n/index.ts'
 import { useEffect, useRef, useState } from 'react'
-import { isTauri } from '@tauri-apps/api/core'
+import { desktop } from '../../shell/desktop.ts'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Dialog } from '@cloudflare/kumo/components/dialog'
 import { DropdownMenu } from '@cloudflare/kumo/components/dropdown'
@@ -35,7 +35,7 @@ export function Skills({ api, identity, onClose }: { api: LumenApi; identity: Id
     await refresh()
   }
   function choose(directory: boolean) {
-    if (!isTauri()) { (directory ? folder : upload).current?.click(); return }
+    if (!desktop()) { (directory ? folder : upload).current?.click(); return }
     void act(async () => { const files = await pickSkillPackage(directory); if (files && active.current) await install(files) })
   }
   return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose() }}><Dialog className="skills-manage-modal p-0" aria-label={C.skills}>

@@ -7,7 +7,7 @@
  */
 import { errorText, useT } from '../../../i18n/index.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { desktop } from '../../../shell/desktop.ts'
 import { ArrowDownIcon, CheckIcon, CloseIcon, CollapseIcon, CopyIcon, ExpandIcon, FileGlyph, FileTypeIcon, ICON_MD, OpenOutIcon } from '../../../components/icons'
 import { Markdown } from '../../../components/Markdown'
 import { PdfViewer } from '../../../components/PdfViewer'
@@ -109,8 +109,9 @@ export function DocumentReader({ api, identity, target, title, live = false, ful
     setSaving(true)
     try {
       // 桌面里交给系统默认应用：资料库条目只给 id，路径由服务查、原生再核对；浏览器里没有系统打开，退回保存
-      if (isTauri() && target.scope === 'library') await invoke('open_library_item', { itemId: target.path })
-      else if (isTauri() && identity) await invoke('open_workspace_file', { ...identity, path: target.path, scope: target.scope })
+      const shell = desktop()
+      if (shell && target.scope === 'library') await shell.openLibraryItem(target.path)
+      else if (shell && identity) await shell.openWorkspaceFile({ ...identity, path: target.path, scope: target.scope })
       else await saveWorkspaceFile(saveName(name, current.blob.type), current.blob)
     } catch (error) { setError(errorText(error)) } finally { setSaving(false) }
   }

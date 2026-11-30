@@ -25,13 +25,13 @@ i18n/
 - Service errors: the service keeps `error` in Chinese (people reading logs, models reading tool results) and adds a stable `code` and `params`. `errors` in each catalog is keyed by those codes; the list lives in `packages/mastra-service/src/http/error-codes.ts`, and `tests/i18n.test.ts` asserts the list and both catalogs' keys are equal. Unknown codes show the service text.
 - Text that reaches a model (prompts, tool descriptions, messages the UI composes for the model) is not UI text: it lives in `model.ts` or the service and is not translated until prompts are.
 - `scripts/check-cjk-literals.mjs` (part of `npm run verify`) fails on any CJK string literal, template piece or JSX text in `src/` outside `locales/` (comments are not checked); there is no allowlist, so fixed Chinese that must stay goes in a catalog or `model.ts`.
-- The native shell has its own small table (`src-tauri/src/locale.rs`) for what macOS draws: dialog titles and the desktop sprite's window/menu.
+- The native shell has its own small table (`electron/locale.ts`) for what macOS draws: the skill pickers' and the save dialog's titles.
 
 ## Adding a language
 
 1. Copy `locales/en.ts` to `locales/<id>.ts` as `export const <id>: Messages = { ... }` and translate it; the compiler lists anything missing.
 2. Add one entry to `LOCALES` with the id, BCP 47 tag and native name; the Language picker lists it automatically.
-3. Add one arm per entry in `src-tauri/src/locale.rs` (`parse` and `text_in`).
+3. Add one column per entry in `electron/locale.ts` (`TABLE` and `parseLocale`).
 4. Extend the key-parity test in `tests/i18n.test.ts` if it names locales explicitly.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

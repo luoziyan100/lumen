@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 真实 StudioApp（素材栏 + 阅读器）与 React DOM、真实 HTTP 服务与资料库（catalog.sqlite + library/）；arXiv 在研究网络 fetch 边界换成可控桩，原生 invoke 在 __TAURI_INTERNALS__ 边界记录
+ * [INPUT]: 真实 StudioApp（素材栏 + 阅读器）与 React DOM、真实 HTTP 服务与资料库（catalog.sqlite + library/）；arXiv 在研究网络 fetch 边界换成可控桩，桌面能力在 window.lumen（preload 暴露的白名单）边界记录
  * [OUTPUT]: L3/L5 界面证据：arXiv 摘要页链接经服务收进主题后素材行主行是 API 标题（title 属性给全名、CSS 单行省略）、副行只有链接短写（chrome C6：title 给完整 URL，没有 AI 找来/年份/读到哪）、阅读器头部用新标题；
  *           桌面里「系统打开」只把条目 id 交给 open_library_item、「保存」仍走保存对话框且文件名补上扩展名；saveName 规则
  * [POS]: 界面接线验收；省略号与明暗/尺寸的真实渲染在浏览器断言里核对，原生打开预览在装机后核对，这里不宣称覆盖 WebKit
@@ -112,20 +112,22 @@ test('素材与阅读器：arXiv 链接收成 PDF，主行 API 标题、副行�
     assert.deepEqual([head.textContent, head.getAttribute('title')], [TITLE, TITLE])
     const itemId = (await (await service.app.request('/lumen/library', { headers: { Authorization: `Bearer ${token}` } })).json()).items[0].id
 
-    // ---- L5：桌面里系统打开只交 id；保存仍是保存对话框（save_workspace_file），文件名补 .pdf ----
-    Object.assign(globalThis, { isTauri: true })
-    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke: async (command: string, args: Record<string, unknown>) => { calls.push([command, args]); return null } } })
+    // ---- L5：桌面里系统打开只交 id；保存仍是保存对话框（saveWorkspaceFile），文件名补 .pdf ----
+    Object.defineProperty(window, 'lumen', { configurable: true, value: {
+      openLibraryItem: async (itemId: string) => { calls.push(['openLibraryItem', { itemId }]) },
+      saveWorkspaceFile: async (name: string, bytes: Uint8Array) => { calls.push(['saveWorkspaceFile', { name, bytes }]); return null },
+    } })
     await act(async () => button(S.reader.open)!.click())
     await until(() => calls.length === 1, '系统打开没有调用原生')
-    assert.deepEqual(calls[0], ['open_library_item', { itemId }])
+    assert.deepEqual(calls[0], ['openLibraryItem', { itemId }])
     await act(async () => button(C.download)!.click())
     await until(() => calls.length === 2, `保存没有调用原生：${$('.studio-reader [role=alert]')?.textContent}`)
-    assert.equal(calls[1]![0], 'save_workspace_file')
+    assert.equal(calls[1]![0], 'saveWorkspaceFile')
     assert.equal(calls[1]![1].name, `${TITLE}.pdf`)
-    assert.equal(Buffer.from(String(calls[1]![1].contentBase64), 'base64').subarray(0, 5).toString(), '%PDF-')
+    assert.equal(Buffer.from(calls[1]![1].bytes as Uint8Array).subarray(0, 5).toString(), '%PDF-')
     assert.equal($('.studio-reader [role=alert]')?.textContent ?? null, null)
   } finally {
-    Object.assign(globalThis, { isTauri: false })
+    delete (window as { lumen?: unknown }).lumen
     await act(async () => root.unmount())
     element.remove()
     server.close()

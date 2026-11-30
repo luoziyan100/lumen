@@ -1,6 +1,6 @@
 # @lumen/ui-client
 
-Lumen 的研究工作台客户端：React 19 + Vite 浏览器入口，外加 Tauri 2 桌面薄壳。它不运行 agent，只通过官方 HTTP/SSE 接口连接本机的 `@lumen/mastra-service`；消息、运行状态和子任务都来自服务端的原生接口。
+Lumen 的研究工作台客户端：React 19 + Vite 浏览器入口，外加 Electron 45 桌面薄壳。它不运行 agent，只通过官方 HTTP/SSE 接口连接本机的 `@lumen/mastra-service`；消息、运行状态和子任务都来自服务端的原生接口。
 
 职责边界、目录地图和开发纪律以 [`CLAUDE.md`](CLAUDE.md) 为准，本文只说明怎么跑起来。
 
@@ -29,7 +29,7 @@ Node 回归不能证明 WebKit 中的交互正确；桌面改动交付前须构�
 ## 桌面应用
 
 ```bash
-npm run tauri:build -w packages/ui-client
+npm run desktop:build -w packages/ui-client
 ```
 
 桌面壳默认从 `~/.lumen-studio/mastra-service.json` 发现正式服务（由 launchd 的 `com.lumen.studio` 常驻），不负责拉起服务；旧形态 `~/.lumen-mastra` / `com.lumen.mastra` 已退役，不会回连。服务安装与重启见 `packages/mastra-service/scripts/CLAUDE.md`。

@@ -59,7 +59,7 @@ npm run launchd:install -w @lumen/mastra-service -- \
   --project-root /绝对路径/lumen \
   --data-root /绝对路径/.lumen-studio
 
-npm run tauri:build -w packages/ui-client
+npm run desktop:build -w packages/ui-client
 ```
 
 安装产物位置以构建日志为准（`…/bundle/macos/Lumen.app`）。当前桌面仍需要本机 Node 与项目目录，不是自带运行时、公证签名的独立安装包。
@@ -70,7 +70,7 @@ npm run tauri:build -w packages/ui-client
 
 ```text
 packages/mastra-service/   Mastra 1.85 + Hono，消息/运行/恢复由框架持有
-packages/ui-client/        React 19 + 官方 HTTP/SSE SDK + Excalidraw + Tauri 2 薄壳
+packages/ui-client/        React 19 + 官方 HTTP/SSE SDK + Excalidraw + Electron 45 薄壳
 doc/                       架构与设计决策（入库部分）
 ```
 

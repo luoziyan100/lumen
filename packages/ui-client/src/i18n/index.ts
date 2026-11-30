@@ -1,5 +1,5 @@
 /**
- * [INPUT]: locales registry and catalogs, store (persisted choice), format (Intl), Tauri invoke (optional)
+ * [INPUT]: locales registry and catalogs, store (persisted choice), format (Intl), shell/desktop.ts (the desktop shell, absent in the browser)
  * [OUTPUT]: t() (non-React accessor), useT() / useLocale() (React), setLocale / bootstrapLocale, localeTag, number/date helpers bound to the active
  *           locale, service error text (errors.ts), and the Messages / LocaleId types
  * [POS]: the single i18n entry: switching re-renders every component that reads messages through useT (no reload), sets <html lang> and tells the
@@ -11,6 +11,7 @@ import { en, type Messages } from './locales/en.ts'
 import { DEFAULT_LOCALE, LOCALES, localeEntry, type LocaleId } from './locales/index.ts'
 import { formatDateTime as dateTimeFor, formatNumber as numberFor, formatRelative as relativeFor, plural as pluralFor, type PluralForms } from './format.ts'
 import { loadLocale, normalizeLocale, saveLocale } from './store.ts'
+import { desktop } from '../shell/desktop.ts'
 
 export type { Messages } from './locales/en.ts'
 export { LOCALES, DEFAULT_LOCALE, type LocaleId } from './locales/index.ts'
@@ -32,10 +33,7 @@ export function useT(): Messages { return useSyncExternalStore(subscribe, t, t) 
 export function useLocale(): LocaleId { return useSyncExternalStore(subscribe, locale, locale) }
 
 async function tellShell(id: LocaleId) {
-  try {
-    const { invoke, isTauri } = await import('@tauri-apps/api/core')
-    if (isTauri()) await invoke('set_locale', { locale: id })
-  } catch { /* browser dev or an older shell: native titles stay in their fallback */ }
+  try { await desktop()?.setLocale(id) } catch {}
 }
 
 /** Switch language now: load the catalog, swap it in, persist, update <html lang>, tell the shell. Only the latest call wins. */

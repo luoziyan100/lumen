@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 官方 MastraClient/Hono HTTP 服务与确定性 provider 网络响应
- * [OUTPUT]: HTTP/SSE 全链、持久消息补取、认证、资料库上传与主题工作区文件版本、超限/残缺上传状态验证
+ * [OUTPUT]: HTTP/SSE 全链、持久消息补取、认证与桌面源白名单（lumen://app 与 Tauri 源放行、未列入的源 403）、资料库上传与主题工作区文件版本、超限/残缺上传状态验证
  * [POS]: P0 新服务/客户端纵向链路；无旧协议参与
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -33,6 +33,12 @@ test('新客户端通过官方 HTTP/SSE 执行，重连可读取持久消息', {
     assert.equal((await fetch(`${baseUrl}/lumen/health`)).status, 401)
     assert.equal((await fetch(`${baseUrl}/api/agents`)).status, 401)
     assert.equal((await fetch(`${baseUrl}/lumen/health`, { headers: { ...headers, Origin: 'https://untrusted.example' } })).status, 403)
+    assert.equal((await fetch(`${baseUrl}/lumen/health`, { headers: { ...headers, Origin: 'lumen://evil' } })).status, 403)
+    for (const origin of ['lumen://app', 'tauri://localhost']) {
+      const allowed = await fetch(`${baseUrl}/lumen/health`, { headers: { ...headers, Origin: origin } })
+      assert.equal(allowed.status, 200, origin)
+      assert.equal(allowed.headers.get('Access-Control-Allow-Origin'), origin)
+    }
     const topic = await fetch(`${baseUrl}/lumen/topics`, { method: 'POST', headers, body: JSON.stringify({ title: '研究' }) })
     assert.equal(topic.status, 201)
     const p = (await topic.json() as { id: string }).id

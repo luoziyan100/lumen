@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Mastra 官方 Hono 适配器、新应用组合根、产品目录/诊断脱敏、本机会话 token
- * [OUTPUT]: createHttpService：框架原生 HTTP/SSE + Lumen 产品入口（含 studio 主题/白板/资料库/概念图），文件与白板响应带版本校验
+ * [OUTPUT]: createHttpService：框架原生 HTTP/SSE + Lumen 产品入口（含 studio 主题/白板/资料库/概念图），文件与白板响应带版本校验；DESKTOP_ORIGINS：桌面壳的页面源白名单（Electron lumen://app，Tauri 两个源换壳稳定后删）
  * [POS]: 新应用服务边界；身份是 topicId:taskId，认证先于路由，归属校验与会话绑定分离，模型/角色修改共用执行互斥，不继承旧 WS 协议。上传只走资料库
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -42,6 +42,8 @@ function authorized(header: string | undefined, token: string): boolean {
   const actual = Buffer.from(header ?? ''), expected = Buffer.from(`Bearer ${token}`)
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
+
+export const DESKTOP_ORIGINS = ['lumen://app', 'tauri://localhost', 'http://tauri.localhost']
 
 export async function createHttpService(options: ApplicationOptions & { token: string; allowedOrigins?: string[]; deletion?: Pick<DeletionOptions, 'afterMemory'> }) {
   if (options.token.length < 24) throw new Error('Service token must contain at least 24 characters')
@@ -94,7 +96,7 @@ export async function createHttpService(options: ApplicationOptions & { token: s
     configurationTail = operation.then(() => {}, () => {})
     return operation
   }
-  const origins = new Set(options.allowedOrigins ?? ['tauri://localhost', 'http://tauri.localhost'])
+  const origins = new Set(options.allowedOrigins ?? DESKTOP_ORIGINS)
   app.use('*', async (c, next) => {
     if (closing) return c.json({ error: 'Service closing' }, 503)
     const origin = c.req.header('Origin')

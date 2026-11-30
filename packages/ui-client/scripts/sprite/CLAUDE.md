@@ -18,13 +18,10 @@
 - `nav-tips.ts`: V6's measurement, shared by both browsers. It narrows the window until the navigation shows icons only, parks the sprite right under it (seeded anchor, then reload), and times each tab's tooltip (Tips draws the title in Kumo's style) from just before the input to the first frame that holds the label, by hover and by keyboard Tab. Each tooltip must sit under its tab, inside the window, and be the topmost element at its centre; at least one must overlap the sprite, so "above the sprite" is tested, not assumed.
 - Since P1-2, Reading is the default view: `ui-assert-panels.mjs`, `sprite-move-assert.mjs` and `ui-assert-sediment.mts` click the Board view after picking the topic; their assertions are unchanged.
 - `ui-assert-panels.mjs`：上一任务全部面板回归，形象尺寸改为60×92；视图导航加图标后「每项一行」只量文字行数。 Since R16 sheet tabs are a glyph plus a number, W1 "one line per tab" measures only the number span. Since R17 each tab also holds a 「⋯」 menu button, so tab buttons are selected as `.board-tab > button:first-child` (here and in `sprite-move-assert.mjs`). G4 (four font sizes) skips `.iso-host`: the objects' drawn labels are illustration, like Mermaid and KaTeX, not UI type. Since the canvas (2026-11-19): B1/B3/B4 and W2 measured blocks and retired (one check says the sheet is a canvas); G4 also skips `.board-canvas` (the editor's own type); G8′'s zoom bar is Excalidraw's `.zoom-actions`; W1/W2's strip is a 38px bar under the canvas; R-c's camera is the saved viewport's x,y before full and after Esc.
-- `sprite-native.swift`：CGWindowList 量窗口，AX/合成事件驱动原生用户路径与 Dock 退出菜单；不需要屏幕录制，拖动需要辅助功能权限。
-- `sprite-native-assert.mjs`：默认验证H1–H4：只创建主WebView、开关隐藏、关窗/最小化不浮出；恢复两端常量后可加--desktop-enabled跑原完整桌面路径。
-- `trace/`：仅调试构建编译的原生取证模块，观察主窗原生投影与桌面真实 DOM 状态及跨窗口时延，不改变产品协议。
-- `naming.mjs`：浏览器和原生共用的命名审计，检查变更源码、生产网页与原生可打印字符串。
+- `naming.mjs`：命名审计，检查变更源码（含 electron/ 壳）与生产网页产物；Tauri 二进制的字符串检查随壳删除。
 
 - Language (i18n): `ui-assert-panels.mjs` and `sprite-move-assert.mjs` take `LOCALE=en|zh` (default zh) and `PORT` (default 5183). The language is seeded before the page loads, and every visible word they click or compare comes from that locale's catalog, so both pass in either language with unchanged conditions. Check names stay Chinese.
 
-运行于仓库根：先编译 Swift 驱动到 `/tmp/lumen-sprite-native`，启动 fixture 和5183，再依次执行原生与浏览器断言，避免受控模型流互相覆盖。输出目录从参数传入，证据不进入产品。
+运行于仓库根：启动 fixture 和 5183，再依次执行浏览器断言，避免受控模型流互相覆盖。输出目录从参数传入，证据不进入产品。桌面精灵的原生断言（`sprite-native.swift`、`sprite-native-assert.mjs`、`trace/`）已随 Tauri 壳删除，基于 main@6f4f8df 可从 git 找回；打包壳的验收在 `../desktop/`。
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

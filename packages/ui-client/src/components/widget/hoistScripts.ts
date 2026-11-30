@@ -1,11 +1,12 @@
 /**
- * [INPUT]: sanitize 后的 widget HTML;Tauri invoke widget_put_script
- * [OUTPUT]: hoistInlineScripts —— 内联 script 改 lumenwidget:// src
- * [POS]: widget/ 终态预处理。WK/Tauri 父 CSP(script-src 'self'+hash)拦动态
- *        textContent/blob/eval;外链 src(CDN 已证)能过。宿主把内联登记成
- *        专用 scheme 再以 src 注入,父页不加 unsafe-inline/eval。
+ * [INPUT]: sanitize 后的 widget HTML;shell/desktop.ts 的 putWidgetScript(桌面壳登记脚本)
+ * [OUTPUT]: hoistInlineScripts —— 内联 script 改 lumenwidget:// src;putWidgetScript
+ * [POS]: widget/ 终态预处理。桌面壳给每个 HTML 下发 CSP(script-src 'self' lumenwidget:+内联哈希),
+ *        拦动态 textContent/blob/eval。宿主把内联登记成专用 scheme 再以 src 注入,
+ *        父页不加 unsafe-inline/eval;浏览器开发没有壳,登记失败时保留原 HTML。
  * [PROTOCOL]: 变更时更新此头部,然后检查 CLAUDE.md
  */
+import { desktop } from '../../shell/desktop.ts'
 
 export const WIDGET_SCRIPT_SCHEME = 'lumenwidget'
 
@@ -39,6 +40,7 @@ export async function hoistInlineScripts(
 }
 
 export async function putWidgetScript(code: string): Promise<string> {
-  const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<string>('widget_put_script', { code })
+  const shell = desktop()
+  if (!shell) throw new Error('no desktop shell')
+  return shell.putWidgetScript(code)
 }

@@ -9,7 +9,7 @@
  *           starts a new one only from the header's ＋ (disabled while the topic is busy; the list has no 新对话 button), and opens the specialist list and diagnostics; anchor, size and shape live in localStorage
  *           (sprite-place); it reports the figure's box (onFigure) so the Reading view keeps text clear of it, and whether the conversation is open (onShown); a new summon value opens it (the concept panel's user quote); reveal goes to the
  *           Conversation (leaving the list or diagnostics first) so the Reading view can point at a question. useSessions: the topic's conversation list, polled every 3s, with `edit` for changes shown before the poll
- * [POS]: projects the four states straight to the desktop and takes open requests back; visibility only gates local drawing. The conversation stepped back into a sprite: the board is
+ * [POS]: the in-app sprite, the only form since the desktop sprite left with the Tauri shell (recoverable from main@6f4f8df). The conversation stepped back into a sprite: the board is
  *        the topic's shared draft and the conversation is only the record of talk. Messages, approvals and questions still go through the native Conversation; the subscription
  *        itself belongs to StudioApp, so the Reading view's window shows the same stream without opening a second one; the full view is read here, so a streamed token
  *        re-renders the sprite and not the workbench
@@ -30,7 +30,6 @@ import { Diagnostics } from '../diagnostics/Diagnostics'
 import { Light } from './TopicPanel'
 import { ActionRow } from './RowActions'
 import { SpriteFigure } from './SpriteFigure'
-import { useDesktopSprite, useSpriteDesktopOpenBridge } from './sprite-desktop/bridge'
 import { SpriteFace } from './SpriteFace'
 import { spriteState, useReducedMotion, useSpriteExpression } from './sprite-face'
 import { loadShape, saveShape, SPRITE_H, SPRITE_W, type Shape } from './sprite-place'
@@ -135,16 +134,13 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
     onFigure?.(figureDocked ? null : { left: move.orb.x, top: move.orb.y, right: move.orb.x + SPRITE_W, bottom: move.orb.y + SPRITE_H })
   }, [move.orb.x, move.orb.y, figureDocked, onFigure])
   useEffect(() => () => onFigure?.(null), [onFigure])
-  const mainVisible = useDesktopSprite(state)
-  const expression = useSpriteExpression(state, reduced, mainVisible)
-  const openFromDesktop = useCallback(() => move.setOpen(true), [move.setOpen])
-  useSpriteDesktopOpenBridge(openFromDesktop)
+  const expression = useSpriteExpression(state, reduced)
 
   // ---- Docked and open, there is only the right column; otherwise the figure sits on the anchor (during the opening animation it coexists with the window and they cross-fade).
   //      While opening the figure is inert, while closing the window is: no computed style changes (M8), and clicking the other reverses from the current progress (M7) ----
   const docked = shape.docked && shape.open
   const showOrb = !docked && move.phase !== 'open', showWindow = docked || move.phase !== 'closed'
-  const orb = showOrb && <button ref={move.orbRef} type="button" className="sprite-orb" data-visible={mainVisible} data-state={state} data-phase={move.phase} inert={move.phase === 'opening'} aria-label={S.sprite.openWith[state]} title={S.sprite.openWith[state]}
+  const orb = showOrb && <button ref={move.orbRef} type="button" className="sprite-orb" data-state={state} data-phase={move.phase} inert={move.phase === 'opening'} aria-label={S.sprite.openWith[state]} title={S.sprite.openWith[state]}
     style={{ left: move.orb.x, top: move.orb.y }} {...move.orbHandlers}>
     <SpriteFigure state={state} size="compact" expression={expression} />
     {sessions.some(item => item.unread) && <span className="sprite-unread" aria-label={S.sprite.unread} />}

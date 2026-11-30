@@ -18,7 +18,7 @@
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { desktop } from '../../shell/desktop.ts'
 import { ExternalLinkGate } from '../../components/ExternalLinkDialog'
 import { Tips } from '../../components/Tips'
 import { SoundOffIcon, SoundOnIcon } from '../../components/icons'
@@ -165,7 +165,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
   useEffect(() => {
     const title = topic ? `${topic.title} — ${S.app}` : S.app
     document.title = title
-    if (isTauri()) void invoke('set_window_title', { title }).catch(() => {})
+    void desktop()?.setWindowTitle(title).catch(() => {})
   }, [topic?.title, S.app])
 
   // ---- In full view Esc returns to split; an Esc inside an input belongs to the input ----

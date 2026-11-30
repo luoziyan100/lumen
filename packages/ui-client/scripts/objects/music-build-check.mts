@@ -1,5 +1,5 @@
 /**
- * [INPUT]: vite (build and preview, the project's own vite.config.ts) and the CSP string of src-tauri/tauri.conf.json; samples/SOURCES.md of objects/music/; an isolated fixture service
+ * [INPUT]: vite (build and preview, the project's own vite.config.ts) and the desktop shell's CSP string (electron/protocols.ts); samples/SOURCES.md of objects/music/; an isolated fixture service
  *          (createHttpService with the controllable model) on a root under /tmp/lumen-*; listenAudio and seedKit of ../sprite/music-checks.ts; playwright-core from /tmp/lumen-s0-pw with Chromium 1228
  * [OUTPUT]: build facts (no data:audio in any .js/.css/.html of the bundle; the number of .m4a files in assets equals the rows of SOURCES.md; no recording inside a script chunk) and a preview run
  *           under the desktop's CSP sent as a response header: the recordings load, sources start on hover, no CSP violation and no console error (the preview server's favicon 404 and the web build's meta-CSP
@@ -48,12 +48,12 @@ const bytes = assets.reduce((sum, path) => sum + statSync(path).size, 0)
 check('构建：样本合计 ≤ 2 MB', bytes <= 2 * 1024 * 1024, `${(bytes / 1024 / 1024).toFixed(2)} MB`)
 
 /* ------------------------------ the preview under the desktop CSP ------------------------------ */
-const csp = JSON.parse(readFileSync(join(UI, 'src-tauri/tauri.conf.json'), 'utf8')).app.security.csp as string
+const { CSP: csp } = await import('../../electron/protocols.ts')
 const { preview } = await import('vite')
 const server = await preview({ root: UI, configFile: join(UI, 'vite.config.ts'), logLevel: 'warn', build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(port), strictPort: true, headers: { 'Content-Security-Policy': csp } } })
 const origin = `http://127.0.0.1:${port}`
 const header = (await fetch(origin)).headers.get('content-security-policy')
-check('预览：响应头带 tauri.conf.json 的 CSP', header === csp)
+check('预览：响应头带桌面壳的 CSP（electron/protocols.ts）', header === csp)
 
 rmSync(root, { recursive: true, force: true })
 mkdirSync(root, { recursive: true, mode: 0o700 })

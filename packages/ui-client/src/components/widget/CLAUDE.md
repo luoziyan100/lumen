@@ -7,7 +7,7 @@
 ## 成员
 
 - `sanitize.ts` — 流式剥脚本 / 终态轻清理 / CDN 白名单 / 未闭合 script 截断
-- `hoistScripts.ts` — finalize 前把内联 script 登记成 `lumenwidget://` src(WK/Tauri 父 CSP hash 拦动态 textContent/eval)
+- `hoistScripts.ts` — finalize 前把内联 script 登记成 `lumenwidget://` src(桌面壳给每个 HTML 的 CSP 只含自身内联脚本哈希,拦动态 textContent/eval);登记经 `shell/desktop.ts`
 - `receiver.ts` — receiver HTML 模板(CSP + postMessage + 高度/链接桥);`__widgetSendMessage` 只在岛内最近一次可信 pointerdown/keydown 后 `SEND_WINDOW_MS`(5s)内放行，加载时、定时器和伪造事件发出的一律丢弃;`keydown` 捕获阶段遇 `Escape` 转发 `WIDGET_ESCAPE` 给宿主;`THEME.fillHeight` 切岛内滚动，退出 `fillHeight` 时重置 `_lastH` 并主动重报自然高度;走查仪表 `WIDGET_DIAG`;finalize 吃 CDN + lumenwidget src，按内容与世代幂等，拒绝旧异步脚本回写;lumenwidget: 脚本带 `crossOrigin=anonymous`(scheme 回 ACAO:*)使运行期错误带原文，CORS 加载失败去掉 crossOrigin 重载一次;`WIDGET_PARAMS` 参数单向进页:finalize 带初值，执行脚本前设成只读冻结的 `window.lumenParams`，之后每条消息替换它并派发 `lumen:params`(detail=全部当前值)
 - `themeVars.ts` — `collectThemeVars` / `hostChromeIsDark`;暗壳注固定浅档文档色，浅壳镜像深墨与不透明 `surface-*`，内容岛不继承玻璃透明度；receiver 钉 `color-scheme: only light`(防系统暗色自适应抹掉 inline 颜色)
 - `../../scripts/vite-widget-receiver.ts` — Vite 插件产出 `/widget-receiver.html`(dev 中间件 + build asset)
