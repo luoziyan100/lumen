@@ -21,11 +21,12 @@ src-tauri/
 - `src/main.rs`：1160×800 原生窗口(macOS 透明窗口 + 系统侧栏毛玻璃，注入 `data-vibrancy`；只有主题声明透明的区域才透出)、外观明暗同步、窗口标题跟当前主题（`set_window_title`，截 120 字）、文件夹选择、系统浏览器外链、widget 脚本注册与 URI 协议；macOS 关窗隐藏、Dock 重开显示，Cmd+Q 只退出窗口进程。
 - `src/mastra.rs`：默认 `~/.lumen-studio`（只唤醒 `com.lumen.studio`），参数 `--mastra-data-root` 优先于 `LUMEN_MASTRA_HOME`；私有发现验证后只向可信顶层页面注入 HTTP 身份，失败显示重试入口。
 - `src/files.rs`：系统文档打开先向受信服务验证主题工作区文件归属（topicId/taskId），二次确认实际路径，禁止页面传入任意宿主路径；资料库原件（`open_library_item`）页面只传条目 id，服务按 id 给真实路径，原生层再核对根是 `library/`、路径正好是 `library/<id>/<文件>`、无 `..`、非符号链接的普通文件。
+- `src/visual.rs`（2026-11-29）：`lumenvisual://localhost` 协议只发打包的接收页、kit 与三个库（ACAO 为 null，因为页面是不透明源）；lumenvisual:// 下只有接收页能被框架加载（main.rs 的 on_navigation 过滤）；`visual_snapshot` 用 WKWebView takeSnapshot 截可视区域里 iframe 那一块，回 PNG base64。
 - `src/skills.rs`：原生选择完整技能包，保留脚本、资源和空目录相对结构，32 MiB/4096项/32层限制且拒绝符号链接。
 - `src/sprite*.rs`：纯模型判定唯一形态，动作层执行透明置顶窗口、位置记忆与单订阅投影，macOS 通知适配只报告生命周期事实。
 - `src/CLAUDE.md`：原生职责与依赖地图。
-- `tauri.conf.json`：应用身份与最小 CSP；`macOSPrivateApi` 开启以允许窗口透明(私有 API，不可上架 App Store)；脚本仅 self/lumenwidget，无 unsafe-inline/eval；服务连接仅本机 HTTP。
-- `Cargo.toml` / `Cargo.lock`：Tauri、rfd、serde、base64 0.22、reqwest 0.13，以及沿用锁定版本的 objc2 通知桥；二进制名Lumen，reqwest只连私有发现的本机服务，不跟随重定向或系统代理。
+- `tauri.conf.json`：应用身份与最小 CSP；`macOSPrivateApi` 开启以允许窗口透明(私有 API，不可上架 App Store)；脚本仅 self/lumenwidget，无 unsafe-inline/eval；frame-src 放行 lumenvisual:（可视化页面）；服务连接仅本机 HTTP。
+- `Cargo.toml` / `Cargo.lock`：Tauri、rfd、serde、base64 0.22、reqwest 0.13，以及沿用锁定版本的 objc2 通知桥；可视化截图直接声明 objc2-web-kit 与 block2，版本钉在 Cargo.lock 已解析的版本，不引入新 crate；二进制名Lumen，reqwest只连私有发现的本机服务，不跟随重定向或系统代理。
 - `build.rs`：Tauri 构建元数据。
 - `icons/`：用户提供的飞鸟/星芒水彩图标，全幅1024母版派生桌面各尺寸与ICNS/ICO，详见局部地图。
 

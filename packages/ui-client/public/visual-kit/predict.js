@@ -10,7 +10,7 @@
  *        揭晓时先跑页面的 onReveal（画真相、亮对比），再把主画面带到题目声明的那一刻（P6）。状态在宿主，刷新后停在原处。
  *        题目卡默认住在壳子的题目槽里（不传 el 时自动放进去）；槽里一次只展开一道，其余收成一行，点开切换。
  *        押下与揭晓时请壳子把该看的放进视口（shell.focus），揭晓的一句结论同时贴到主画面角上（tiny 档才显出来）。
- *        __lumenKit.predictions[id] 给 look 用：open() 展开这道；autoGuess() 走真实控件押一次；momentCheck() 按声明核对主画面。
+ *        __lumenKit.predictions[id] 给页内自检用：open() 展开这道；autoGuess() 走真实控件押一次；momentCheck() 按声明核对主画面。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { kit, stage } from './stage.js'
@@ -55,7 +55,6 @@ export function predict(el, spec) {
   const firstOpen = cards.find(c => !stage.predictions[c.id]?.revealed) ?? cards[0]
   activate(firstOpen)
 
-  // ---- 三种押法：控件松手即押注 ----
   const bet = g => {
     if (status !== 'open' || g === null) return
     status = 'betting'
@@ -124,7 +123,6 @@ export function predict(el, spec) {
   }
 }
 
-/** moment 里的 { from: 'answer' } / { from: 'data.键' } 在揭晓时换成真值：问「哪一刻」的题，揭晓才知道是哪一刻。 */
 function resolveMoment(moment, m) {
   if (!moment) return null
   const walk = v => {
@@ -138,7 +136,6 @@ function resolveMoment(moment, m) {
   return walk(moment)
 }
 
-// ---- 选一个 ----
 function choiceInput(body, spec, onChange) {
   const wrap = document.createElement('div')
   wrap.className = 'lm-choice'
@@ -161,7 +158,6 @@ function choiceInput(body, spec, onChange) {
   }
 }
 
-// ---- 拖一个值 ----
 function valueInput(body, spec, onChange) {
   const wrap = document.createElement('div')
   wrap.className = 'lm-value'
@@ -185,7 +181,6 @@ function valueInput(body, spec, onChange) {
   }
 }
 
-// ---- 画一条猜测曲线 ----
 function curveInput(body, spec, onChange) {
   const W = 320, H = shell.size === 'narrow' || shell.size === 'tiny' ? 130 : 180, m = { l: 34, r: 10, t: 10, b: 30 }
   const [x0, x1] = spec.x.domain, [y0, y1] = spec.y.domain

@@ -76,7 +76,6 @@ function isLink(html: string, match: RegExpExecArray) {
   return TAG_NAME.exec(html.slice(html.lastIndexOf('<', match.index)))?.[1]?.toLowerCase() === 'a'
 }
 
-/** The first remote load in html (src, <link href>, CSS url()), an <a href> excepted; shared with the visual check. */
 export function remoteLoad(html: string): string | null {
   const remote = [...html.matchAll(REMOTE)].find(match => !isLink(html, match))
   return remote ? (remote[2] ?? remote[3])! : null

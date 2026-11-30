@@ -1,14 +1,14 @@
 /**
  * [INPUT]: stage.js 的 kit 根对象（symbols、legends、pins、data 登记）；页面 DOM
  * [OUTPUT]: report(level, kind, message, detail)、same(el, q, v)、runChecks() → { errors, warnings, numbers, legend, same }、auditNumbers()、overlaps()、checkLayout()、checkSame()、holderOf(textNode)
- * [POS]: kit 的自检中心。组件在出错时调 report；rendered() 与 look 调 runChecks。四条自检：
+ * [POS]: kit 的自检中心。组件在出错时调 report；rendered() 与页内自检 audit.js 调 runChecks。四条自检：
  *        1. 读法栏：页面里出现的每个 data-sym 都要在某个读法栏里有一行说明（P4）；
  *        2. 版面：可见的 SVG 文字与 .lm-label 两两不重叠；组件登记进 kit.overlapChecks 的额外核对一并跑（scene3d 用它查标签压没压主要物体）；
  *           组件没被挤成一条缝，也没撑出画面；读法槽收起时 .lm-main 至少占可视宽度的 70%，宽档读法槽展开时主画面是面积最大的区域（P9）；
  *        3. 数字：只认直接包住数字的那个元素自己的 data-src（pin / data / calc / illus / input / ui）。
  *           外层容器打的标记不放行里面的数字（P7）；唯一例外是 KaTeX 公式，整条公式算一个元素，认 .lm-tex 上的标记；
  *        4. 同一个量：标了同一个 data-q 的元素，data-qv 的值必须一致（P8）。画在别处的点、写在标题里的数，指的是同一个量就要对得上。
- *        开发模式（宿主 ?dev=1）下 error 同时写进 console.error，所以缺说明会让 look 的「零控制台错误」直接失败。
+ *        kit.dev 为真时 error 同时写进 console.error（Lumen 的宿主不开它，错误随自检报告交给 visual_look）。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { kit } from './stage.js'
@@ -29,7 +29,6 @@ addEventListener('securitypolicyviolation', e => {
 addEventListener('error', e => report('error', 'page', String(e.message ?? e)))
 addEventListener('unhandledrejection', e => report('error', 'page', String(e.reason?.message ?? e.reason)))
 
-// ---- 1. 读法栏覆盖 ----
 export function checkLegend() {
   const used = new Set([...document.querySelectorAll('[data-sym]')].map(el => el.dataset.sym))
   const explained = new Set(kit.legends.flatMap(l => l.rows.map(r => r.sym)).filter(Boolean))
@@ -40,7 +39,6 @@ export function checkLegend() {
   return { used: [...used], explained: [...explained], missing }
 }
 
-// ---- 2. 标签不重叠 ----
 function visible(el) {
   if (el.closest('details:not([open]) > :not(summary)')) return false
   for (let n = el; n && n.nodeType === 1; n = n.parentElement ?? n.parentNode) {
@@ -70,7 +68,6 @@ export function overlaps() {
   return found
 }
 
-// ---- 2b. 组件看得见：没被挤成一条缝，也没撑出画面；主画面够宽 ----
 export const MAIN_MIN = 0.7
 export function checkLayout() {
   const found = []
@@ -95,8 +92,6 @@ export function checkLayout() {
   return found
 }
 
-// ---- 3. 数字可追溯 ----
-/** 一个数 = 前后都不贴拉丁字母的数字串；3D、2D、p1 这类名字不算数。 */
 const NUMBER = /(?<![A-Za-z])\d+(?:[.,]\d+)*(?![A-Za-z])/
 const KINDS = new Set(['pin', 'data', 'calc', 'illus', 'input', 'ui'])
 export function auditNumbers() {
@@ -121,15 +116,12 @@ export function auditNumbers() {
   return out
 }
 
-/** 直接包住这段文字的元素；公式里的数字认整条公式。 */
 export function holderOf(node) {
   const p = node.parentElement
   if (p.closest('.katex')) return p.closest('.lm-tex[data-src]')
   return p.hasAttribute('data-src') ? p : null
 }
 
-// ---- 4. 同一个量处处一致 ----
-/** 声明 el 显示的是量 q，数值是 v；同名的量处处要相等。 */
 export function same(el, q, v) {
   el.dataset.q = q
   el.dataset.qv = String(v)

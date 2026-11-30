@@ -14,6 +14,7 @@ components/
 ├── Tips.tsx
 ├── icons.tsx / hljs-celadon.css
 ├── disclosure/             # 原卷帘、详情开合与长文本阅读
+├── visual/                 # 可视化视图的宿主：沙箱 iframe、判题转交、自检截图
 └── widget/                 # HTML 隔离沙箱
 ```
 
@@ -31,6 +32,7 @@ components/
 - `hljs-celadon.css`：消费 token 的代码语法配色。
 - `widget/`：show-widget 解析、HTML/脚本处理、CSP iframe 与跨窗消息边界，见自身地图。
 - `disclosure/`：侧栏、思考、过程、目录和详情共用原卷帘；关闭保留DOM播放退出，焦点由 inert 隔离。
+- `visual/`（2026-11-29）：中栏「可视化」视图的宿主，见自身地图。页面在不透明源 iframe 里跑 kit（`public/visual-kit/`）；宿主转交押注与揭晓、保存页面状态、每版交一次自检与截图给 visual_look。
 
 2026-09-19：旧对话/侧栏/设置组件随 WS 入口退役，领域阅读能力留存。
 2026-10-03：清理无生产消费者的旧图标出口，保留单一现役图标边界。

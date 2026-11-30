@@ -44,7 +44,6 @@ function literal(text: string): string {
   })
 }
 
-/** The argument text of every call `name(...)`, found by matching parentheses outside strings and comments. */
 function calls(code: string, name: string): string[] {
   const found: string[] = [], head = new RegExp(String.raw`(?<![\w$.])${name.replace('.', String.raw`\.`)}\s*\(`, 'g')
   for (const match of code.matchAll(head)) {
@@ -79,14 +78,11 @@ function compile(body: string, k: number, module: boolean) {
 }
 
 export interface VisualCheckInput {
-  /** Data files the page may read with data.load, path → content */
   visible: Record<string, string>
-  /** Sealed files: only the service reads them to fill answers */
   sealedPaths: string[]
   answers: Record<string, { kind: VisualAnswerKind; secrets: string[] }>
 }
 
-/** The static check of a visual page (compile, never execute). Returns the literal pins (to check against the paper) and the questions the page asks. */
 export function checkVisualHtml(html: string, input: VisualCheckInput): { pins: { page: number; quote: string }[]; questions: VisualQuestion[] } {
   const remote = remoteLoad(html)
   if (remote) refuse('remote', `引用了外网地址「${remote.slice(0, 80)}」；沙箱断网，库由 import map 给（three、d3、katex、@lumen/kit），数据用 data.load 读 files 里交来的文件`)

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: the view names of i18n studio.views, this file's VIEWS/VIEW_AVAILABLE (reading, board, takeaways and the concept map open), the six view icons (16, currentColor); icon-only tabs carry `title` for components/Tips
+ * [INPUT]: the view names of i18n studio.views, this file's VIEWS/VIEW_AVAILABLE (reading, board, takeaways, the concept map and visuals open), the six view icons (16, currentColor); icon-only tabs carry `title` for components/Tips
  * [OUTPUT]: ViewNav: the center header's main navigation (Reading · Board · Takeaways · Concept map · Visuals · All), icon left, text right; icons alone when narrow (aria-label always,
  *           a `title` on each tab only when compact, shown by the app's tooltip layer); navFits: does the full navigation fit when centered with equal room reserved for the edge controls
  * [POS]: part of StudioApp's center header; the full width is measured by an invisible twin navigation (same header, same styles), so toggling compact never jitters
@@ -12,8 +12,8 @@ import { useT } from '../../i18n/index.ts'
 
 export const VIEWS = ['reading', 'board', 'settled', 'map', 'visual', 'all'] as const
 export type View = typeof VIEWS[number]
-/** Reading, board, takeaways and the concept map are open; the rest are honest placeholders */
-export const VIEW_AVAILABLE: Record<View, boolean> = { reading: true, board: true, settled: true, map: true, visual: false, all: false }
+/** Reading, board, takeaways, the concept map and the visuals are open; 全部 stays an honest placeholder */
+export const VIEW_AVAILABLE: Record<View, boolean> = { reading: true, board: true, settled: true, map: true, visual: true, all: false }
 export const VIEW_ICONS: Record<View, Icon> = { reading: ReadingViewIcon, board: BoardViewIcon, settled: SettledViewIcon, map: MapViewIcon, visual: VisualViewIcon, all: AllViewIcon }
 /** Well inside the 600ms in which a name must appear; the provider makes neighbouring tabs open at once */
 /** At least this much air between the navigation and the edge controls */

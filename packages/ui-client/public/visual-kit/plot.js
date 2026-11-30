@@ -3,7 +3,7 @@
  * [OUTPUT]: plot(el, opts) → { svg, x, y, update(patch) }
  *           opts = { src, height, x: { domain, label, type?, ticks?, format? }, y: {…}, series: [{ id, sym, points, color, width, dash, label, labelAt }],
  *                    dots: [{ x, y, sym, color, r, label, q, motion }]（q：这个点画的是哪个量，check.js 核对它与别处同名量一致）， vlines / hlines: [{ x|y, sym, color, dash, label, motion }], bands: [{ x0, x1, color }] }
- *           motion：给会随补间移动的点或竖线起名，写成 data-motion，look 在补间半程读它的位置（P14）
+ *           motion：给会随补间移动的点或竖线起名，写成 data-motion，页内自检在半步读它的位置
  * [POS]: 坐标图。按容器实际像素宽度画，容器变宽就重画，文字不随缩放变形。
  *        标签自动避让：按出现顺序逐个试 18 个候选位置，与已放好的标签、数据点、曲线经过的点、绘图区边界都不碰才落下；
  *        一个都放不下就隐藏并报 warning（那条线仍由读法栏说明），所以画面上不会出现重叠的标签。
@@ -27,7 +27,6 @@ export function plot(el, opts) {
   else if (typeof o.src === 'string') el.dataset.src = o.src
   else report('error', 'plot', '坐标图缺 src：传 data.load 的结果、"illus"（示意）或 "calc:公式名"')
   const svg = d3.select(el).append('svg').attr('class', 'lm-plot-svg')
-  /** 来路只认直接包住数字的元素：轴刻度是 ui，轴名与标签带上整张图的 src。 */
   const stamp = sel => sel.attr('data-src', el.dataset.src ?? null).attr('data-file', el.dataset.file ?? null)
   const api = { svg: svg.node(), x: null, y: null, update(patch) { o = { ...o, ...patch }; draw() } }
 
@@ -66,7 +65,6 @@ export function plot(el, opts) {
       dotBoxes.push({ x: xs(d.x) - r, y: ys(d.y) - r, w: 2 * r, h: 2 * r })
     }
 
-    // ---- 标签避让 ----
     const labels = [
       ...(o.series ?? []).filter(s => s.label).map(s => {
         const pts = s.points.filter(p => Number.isFinite(p[1]))

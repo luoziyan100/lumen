@@ -7,7 +7,6 @@
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 
-/** Where a data file came from: one run_code run in the topic workspace. The service read the file and the run's script and log itself. */
 export interface VisualProvenance {
   run: string
   script: string
@@ -56,7 +55,6 @@ export interface Visual {
   topicId: string
   itemId: string
   version: number
-  /** The other kept version, the one rollback returns to; null when there is none */
   previous: number | null
   title: string
   html: string
@@ -77,7 +75,6 @@ export interface VisualSummary {
   updatedAt: string
 }
 
-/** What the desktop saw of one version: the on-screen PNG (null outside the Tauri shell) and the kit's self-check report */
 export interface VisualLook {
   version: number
   png: Uint8Array | null

@@ -17,7 +17,6 @@ import { report } from './check.js'
 export const LEGEND_LIMIT = { zh: 20, en: 60 }
 const CJK = /[\u3400-\u9fff]/
 
-/** 一行读法有多长：去掉推断/示意的小上标；含中文按去空白后的字数，纯英文按字符数。 */
 function measure(text) {
   let t = text
   if (typeof text !== 'string') {
@@ -92,7 +91,6 @@ export function legend(el, { title = '怎么看这张图', rows = [] } = {}) {
   return el
 }
 
-/** 长说明默认折起：模型规则、推导、来龙去脉。 */
 export function fold(title, body) {
   const d = document.createElement('details')
   d.className = 'lm-fold'

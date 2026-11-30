@@ -13,7 +13,6 @@ const MAX_SIDE: f64 = 4096.0;
 const ORIGIN: &str = "lumenvisual://localhost";
 const RECEIVER: &str = include_str!("../../src/components/visual/receiver.html");
 
-/// Navigation filter: the only lumenvisual:// document a frame may load is the receiver (wry routes subframe navigations through on_navigation too).
 pub fn receiver(url: &tauri::Url) -> bool {
     url.scheme() == "lumenvisual" && url.host_str() == Some("localhost") && url.port().is_none() && url.path() == "/visual-receiver.html"
 }

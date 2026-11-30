@@ -2,7 +2,7 @@
  * [INPUT]: stage.js 的 kit 根对象（kit.moments 登记表）；motion.js 的 tween
  * [OUTPUT]: register(kind, id, { go, read })、goMoment(moment, { ms })、checkMoment(moment) → { ok, parts }、readMoment(moment)
  * [POS]: 「那一刻」的唯一调度点。一道题问的是主画面的某一刻：步进条停在哪一步、参数取什么值、相机朝哪看。
- *        步进条、参数、3D 场景各自登记驱动；predict 揭晓时调 goMoment 把主画面带到那一刻，look 用 checkMoment 按声明核对（P6）。
+ *        步进条、参数、3D 场景各自登记驱动；predict 揭晓时调 goMoment 把主画面带到那一刻，页内自检用这些驱动走半步与复原。
  *        去那一刻是补间，不是瞬移：步进条走最后一步（离得更远就先落到目标前一步，再走完这一步，免得 700ms 里刷过几十步看不清），数值参数插值过去，相机由 scene3d 自己飞，三者共用一段 700ms 的时钟；
  *        开关和选项类参数在起点就切换（它们没有中间值）；起点已经等于终点的部分不动。减少动态效果时直接到位。
  *        moment 形状：{ step: 位置, stepper?: id }、{ params: { 名: 值 } }、{ camera: 视角名, scene?: id }，三者可以并用。
@@ -62,7 +62,6 @@ export function goMoment(moment, { ms = MOMENT_MS } = {}) {
   })
 }
 
-/** 按声明读出各驱动此刻的值（look 在补间的起点、中点、终点各读一次）。 */
 export function readMoment(moment) {
   return drivers(moment).map(([kind, id]) => ({ kind, id, got: kit.moments[kind]?.[id]?.read() ?? null }))
 }

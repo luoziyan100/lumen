@@ -132,10 +132,10 @@ test('白板外壳：真实 board_draw 画到画布上并靠工具信号刷新�
     // ---- G2: every panel's first row is its header ----
     assert.deepEqual($$('.studio-panel').map(panel => (panel.firstElementChild!.matches('.studio-head') || panel.firstElementChild!.firstElementChild!.matches('.studio-head'))), [true, true, true])
 
-    // ---- View navigation: six entries, Reading first, icon left, text right, aria-label always; reading, board, takeaways and the concept map open, the rest honest placeholders ----
+    // ---- View navigation: six entries, Reading first, icon left, text right, aria-label always; reading, board, takeaways, the concept map and the visuals open, 全部 the honest placeholder ----
     assert.deepEqual($$('.studio-views [role=tab]').map(tab => tab.textContent), ['解读', '白板', '沉淀', '概念图', '可视化', '全部'])
     assert.deepEqual($$('.studio-views [role=tab]').map(tab => [tab.getAttribute('aria-label'), tab.firstElementChild!.matches('svg.lumen-icon'), tab.dataset.available]),
-      [['解读', true, 'true'], ['白板', true, 'true'], ['沉淀', true, 'true'], ['概念图', true, 'true'], ['可视化', true, 'false'], ['全部', true, 'false']])
+      [['解读', true, 'true'], ['白板', true, 'true'], ['沉淀', true, 'true'], ['概念图', true, 'true'], ['可视化', true, 'true'], ['全部', true, 'false']])
     await act(async () => tab('map').click())
     // The empty concept map is the orrery alone (2026-11-29): 「还没有概念」 names it for screen readers only, no visible text
     await until(() => !!$('.studio-later.concept-empty'), '空概念图是物件')

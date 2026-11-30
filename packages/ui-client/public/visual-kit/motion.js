@@ -1,10 +1,10 @@
 /**
  * [INPUT]: stage.js 的 kit 根对象；浏览器的 prefers-reduced-motion
  * [OUTPUT]: tween(ms, step(e, k), { done }) → { cancel }、ease(k)、reduced()、probe(name, read)、motionRead()；
- *           登记 kit.motion = { hold(k | null), active(), read() } 给 look
+ *           登记 kit.motion = { hold(k | null), active(), read() } 给页内自检
  * [POS]: 全部补间的唯一时钟。揭晓跳到那一刻、3D 相机飞行、页面自己的过渡都走这里，所以：
  *        系统开着「减少动态效果」时一律直接到位；look 调 kit.motion.hold(0.5) 能把正在走和接下来开始的补间都停在半程，
- *        不靠 sleep 盲截。会动的东西用 data-motion="名字" 声明（3D 物体用 probe 登记投影位置），look 在中点读它们的位置与角度。
+ *        不靠 sleep 盲截。会动的东西用 data-motion="名字" 声明（3D 物体用 probe 登记投影位置），页内自检在半步读它们的位置与角度。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { kit } from './stage.js'
@@ -16,7 +16,6 @@ let held = null
 export const ease = k => k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** 走一段补间。ms 为 0 或减少动态效果时同步到位。 */
 export function tween(ms, step, { done } = {}) {
   const t = { ms, step, done, t0: performance.now(), k: 0, off: false }
   const finish = () => { t.off = true; running.delete(t); step(1, 1); done?.() }
@@ -34,7 +33,6 @@ export function tween(ms, step, { done } = {}) {
   return { cancel() { t.off = true; running.delete(t) } }
 }
 
-/** 页面或组件登记一个会动的东西：read() 返回 [x, y, 角度] 的屏幕量。 */
 export function probe(name, read) { probes.set(name, read) }
 
 function readElement(el) {

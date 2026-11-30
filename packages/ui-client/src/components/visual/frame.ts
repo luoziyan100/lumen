@@ -76,7 +76,6 @@ function escapeScript(json: string): string {
   return json.replace(/</g, '\\u003c')
 }
 
-/** The complete document the receiver writes: diagnostics first, then the import map, the theme and the kit stylesheet, then the page. */
 export function pageDocument(html: string, { origin, theme, dev = false }: { origin: string; theme: VisualTheme; dev?: boolean }): string {
   const map = { imports: Object.fromEntries(Object.entries(IMPORT_MAP.imports).map(([k, v]) => [k, origin + v])) }
   const head = [

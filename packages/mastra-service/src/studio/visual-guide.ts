@@ -70,7 +70,6 @@ const EXAMPLE_ANSWERS = {
   },
 }
 
-/** The example as visual_write would receive it, with stand-in data of the right shape (the tests check it statically). */
 export const VISUAL_GUIDE_EXAMPLE = {
   html: EXAMPLE_HTML,
   answers: EXAMPLE_ANSWERS,
@@ -116,7 +115,7 @@ export const VISUAL_GUIDE = `# Lumen 可视化手册
 - 会动的东西标 \`data-motion="名"\`（plot 的 dots/vlines 写 \`motion\`，3D 用 \`s.track(物体, 名)\`）。\`tween(ms, e => …)\` 400–900ms。
 - \`bars(el, rows, {src, max, format})\`；\`same(el, 量名, 值)\`；\`calc(name, fn, {check})\`。
 - \`@lumen/kit/plot.js\`：\`plot(el, {src, x, y, series, dots, vlines, hlines})\` → \`{svg, x, y, update}\`。
-- \`@lumen/kit/scene3d.js\`：\`scene3d(el, {camera, views, ground})\`。灯与地面由主题给；形体只用工厂 \`slab\`、\`tube\`、\`sphere\`、\`material(色, {opacity, glow})\`，**不要 new THREE.*Light / *Material**。\`major(物体, 名)\` 登记主要物体（默认取景按它们收紧），\`label(物体, 文字)\` 带引线放旁边。
+- \`@lumen/kit/scene3d.js\`：\`scene3d(el, {camera, views, ground})\`。灯与地面由主题给；形体只用工厂 \`slab\`、\`tube\`、\`sphere\`、\`material(色, {opacity, glow})\`，**不要 new THREE.*Light / *Material**。\`major(物体, 名)\` 登记主要物体（标签避开它们；默认取景收紧到全部形体），\`label(物体, 文字)\` 带引线放旁边。
 - \`@lumen/kit/math.js\`：\`tex(el, 式, {pin})\`。
 
 来路只认直接包住数字的那个元素的 \`data-src\`：pin / data / calc:名 / illus / input / ui。

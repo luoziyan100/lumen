@@ -2,7 +2,7 @@
  * [INPUT]: src/components/visual/frame.ts (VENDOR, VENDOR_DIRS, paths) and receiver.html; public/visual-kit/; three, d3 and katex from node_modules
  * [OUTPUT]: visualKitPlugin — the dev server answers /visual-receiver.html and /visual-kit/* with Access-Control-Allow-Origin: * (the page is an
  *           opaque origin, so its module imports are CORS requests); the build copies the vendored files and the d3 ESM shell into dist/visual-kit/vendor/
- * [POS]: the browser half of the visual origin; the shell half is src-tauri/src/visual.rs, which serves the same files from the bundled assets
+ * [POS]: the browser half of the visual origin. The wildcard ACAO is the dev server's only: the built files and the Tauri origin never carry it; the shell half is src-tauri/src/visual.rs, which serves the same files from the bundled assets
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { Plugin } from 'vite'

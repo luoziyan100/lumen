@@ -87,8 +87,8 @@ test('视图导航：五项都有图标与 aria-label；放不下只留图标（
     assert.deepEqual(tabs().map(tab => tab.firstElementChild!.getAttribute('class')!.match(/li-(\w+)/)![1]), ['book', 'presentation', 'stack', 'conceptMap', 'lightbulb', 'grid'])
     assert.ok(tabs().every(tab => { const svg = tab.querySelector('svg')!; return svg.getAttribute('width') === '16' && svg.getAttribute('stroke') === 'currentColor' }))
     assert.deepEqual(tabs().map(tab => tab.getAttribute('aria-selected')), ['false', 'true', 'false', 'false', 'false', 'false'])
-    // Reading (P1-2), the takeaways (P1-1 S8) and the concept map (2026-11-29) are open next to the board; the rest stay placeholders
-    assert.deepEqual(tabs().map(tab => tab.dataset.available), ['true', 'true', 'true', 'true', 'false', 'false'])
+    // Reading (P1-2), the takeaways (P1-1 S8), the concept map and the visuals (2026-11-29) are open next to the board; 全部 stays a placeholder
+    assert.deepEqual(tabs().map(tab => tab.dataset.available), ['true', 'true', 'true', 'true', 'true', 'false'])
     await act(async () => tabs()[4]!.click())
     assert.deepEqual(selected, ['visual'])
     // The measuring twin stays out of the accessibility tree and unfocusable

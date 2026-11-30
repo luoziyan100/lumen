@@ -59,6 +59,13 @@ export const en = {
       erased: (count: number, reasons: string[]) => `AI erased ${n(count, '# stroke', '# strokes')}: ${reasons.join('; ')}`, restoreErased: 'Restore', keepErased: 'Got it',
       newSheet: 'New board', drawing: 'AI is drawing', updating: 'AI is editing the board',
     },
+    visual: {
+      make: 'Make a visual', open: 'Open visual',
+      busy: 'The AI is still running in this conversation or waiting for you. Wait for it to finish, or stop it, then make a visual.',
+      basis: 'Sources', basisHint: 'Show where every number and label comes from', rollback: 'Previous version', rollbackHint: 'Switch back to the previous visual; click again to return to this one',
+      frame: (title: string) => `Visual: ${title}`, empty: 'No visual for this paper yet',
+      failed: "This visual didn't start", fix: 'Ask AI to fix',
+    },
     reading: {
       write: 'Write a reading', open: 'Open reading',
       busy: 'The AI is still running in this conversation or waiting for you. Wait for it to finish, or stop it, then write a reading.',
@@ -170,7 +177,7 @@ export const en = {
     toolNames: {
       search_papers: 'Search papers', openalex_search: 'Search papers', web_search: 'Search the web', search_web: 'Search the web', extract_pdf: 'Read PDF',
       fetch_url: 'Fetch page', read_url: 'Fetch page', web_fetch: 'Fetch page', board_view: 'View board', board_draw: 'Draw on board', board_update: 'Edit board',
-      board_erase: 'Erase on board', board_look: 'Look at board', reading_view: 'Read the reading', reading_write: 'Write a reading', reading_insert: 'Add to reading', reading_patch: 'Edit the reading', reading_step: 'Leave a half-step', concept_view: 'View concepts', concept_write: 'Register concepts', write_file: 'Write file', edit_file: 'Edit file', read_file: 'Read file', list_materials: 'List materials',
+      board_erase: 'Erase on board', board_look: 'Look at board', reading_view: 'Read the reading', reading_write: 'Write a reading', reading_insert: 'Add to reading', reading_patch: 'Edit the reading', reading_step: 'Leave a half-step', concept_view: 'View concepts', concept_write: 'Register concepts', visual_guide: 'Read the visual guide', visual_write: 'Make a visual', visual_look: 'Look at the visual', write_file: 'Write file', edit_file: 'Edit file', read_file: 'Read file', list_materials: 'List materials',
       read_material: 'Read material', list_files: 'Browse workspace', list_dir: 'List folder', grep: 'Search in files', glob: 'Find files', run_code: 'Run code',
       execute_command: 'Run command', todo_write: 'Update progress', update_plan: 'Update progress', ask_user: 'Ask you', spawn_subagent: 'Subagent',
       wait_subagents: 'Subagent (wait)', get_subagent_output: 'Subagent (read result)', kill_subagent: 'Subagent (stop)', look_at_image: 'Look at image',
@@ -377,6 +384,8 @@ export const en = {
     'reading.page_not_applicable': (p: P) => `Paragraph ${p.paragraph} gives a page, but this material has no pages.`, 'reading.page_out_of_range': (p: P) => `Paragraph ${p.paragraph} cites page ${p.page}; the paper has ${p.pages}.`,
     'concept.not_found': "This concept doesn't exist anymore.", 'concept.name_taken': (p: P) => `“${p.name}” is already another concept's name.`,
     'concept.name_empty': 'A concept needs a name.', 'concept.invalid': "The concept map couldn't take this change.",
+    'visual.not_found': 'No visual for this paper yet.', 'visual.invalid': "The visual couldn't take this change.", 'visual.no_previous': 'This visual has only one version; there is no previous one.',
+    'visual.version_stale': 'The visual changed to another version. Refresh and try again.', 'visual.bet_invalid': "This guess doesn't match the question's form.",
     'files.not_local': "This file isn't stored on this Mac.", 'files.not_found': "The file doesn't exist or isn't in a workspace you can open.",
     'agents.role_not_found': "That specialist doesn't exist.", 'agents.invalid_request': 'That specialist request is invalid.',
     'agents.load_failed': "Couldn't load the specialists. Check the Markdown definitions in the specialists folder.",

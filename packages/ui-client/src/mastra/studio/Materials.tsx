@@ -2,10 +2,11 @@
  * [INPUT]: LumenApi's topic materials, upload and unreference; the refresh signal; which materials already have a reading in this topic and whether a message can go out now
  * [OUTPUT]: Materials: the right pane 「素材 / Materials」. The header holds the title, upload (paperclip, multiple files, disabled and lit while uploading) and collapse; one plain
  *           search field (filters as you type, Esc clears, says so when nothing matches); the list newest first. Each row: the kind outline (18, text colour), the title (one line,
- *           full name in title), the short link (one line, full URL in title; no row without a link), 「写解读 / Write a reading」 or 「打开解读 / Open reading」, and remove.
+ *           full name in title), the short link (one line, full URL in title; no row without a link), 「写解读 / Write a reading」 or 「打开解读 / Open reading」, once a reading exists
+ *           「做可视化 / Make a visual」 or 「打开可视化 / Open visual」 (asking waits while busy, like the reading), and remove.
  *           Clicking a row opens the original in split view. Once the list has loaded empty, the card cabinet stands alone (decoration; upload stays in the header). shortLink: drops the scheme and trailing slashes; filterMaterials: title and link, case-insensitive, trimmed, CJK by substring
  * [POS]: the UI says 「素材」; docs and code keep "material". Materials enter only through a topic reference (R15) and the original stays in the library. No link adding here (the model
- *        fetches links in conversation), no deleting originals, only unreferencing from this topic. The reading action only asks the host: it shows the service's refusal (R1's 409)
+ *        fetches links in conversation), no deleting originals, only unreferencing from this topic. The reading and visual actions only ask the host: it shows the service's refusal (R1's 409)
  *        and sends nothing else
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -47,8 +48,8 @@ function KindIcon({ item }: { item: TopicMaterial }) {
   return item.kind === 'web' ? <FileTextIcon size={ICON_MD} /> : <FileTypeIcon name={item.kind === 'pdf' ? 'x.pdf' : item.file} size={ICON_MD} />
 }
 
-function Row({ item, active, read, readingBusy, onOpen, onReading, onRemove }: {
-  item: TopicMaterial; active: boolean; read: boolean; readingBusy: boolean; onOpen: () => void; onReading: () => void; onRemove: () => void
+function Row({ item, active, read, seen, readingBusy, onOpen, onReading, onVisual, onRemove }: {
+  item: TopicMaterial; active: boolean; read: boolean; seen: boolean; readingBusy: boolean; onOpen: () => void; onReading: () => void; onVisual: () => void; onRemove: () => void
 }) {
   const { studio: S, common: { labelled } } = useT()
   const link = shortLink(item.sourceUrl)
@@ -60,6 +61,8 @@ function Row({ item, active, read, readingBusy, onOpen, onReading, onRemove }: {
     </button>
     <button type="button" className="material-reading" disabled={!read && readingBusy} title={!read && readingBusy ? S.reading.busy : undefined}
       aria-label={labelled(read ? S.reading.open : S.reading.write, item.title)} onClick={onReading}>{read ? S.reading.open : S.reading.write}</button>
+    {read && <button type="button" className="material-reading material-visual" disabled={!seen && readingBusy} title={!seen && readingBusy ? S.visual.busy : undefined}
+      aria-label={labelled(seen ? S.visual.open : S.visual.make, item.title)} onClick={onVisual}>{seen ? S.visual.open : S.visual.make}</button>}
     <button type="button" className="icon-btn material-remove" aria-label={labelled(S.materials.remove, item.title)} title={S.materials.remove} onClick={onRemove}><CloseIcon /></button>
   </li>
 }
@@ -71,7 +74,7 @@ function EmptyMaterials() {
   </div>
 }
 
-export function Materials({ api, topicId, items, error: loadError, loaded, activeId, collapsed, onToggle, onOpen, onChanged, readings, readingBusy, onReading }: {
+export function Materials({ api, topicId, items, error: loadError, loaded, activeId, collapsed, onToggle, onOpen, onChanged, readings, readingBusy, onReading, visuals, onVisual }: {
   api: LumenApi
   topicId: string
   items: TopicMaterial[]
@@ -89,6 +92,8 @@ export function Materials({ api, topicId, items, error: loadError, loaded, activ
   readingBusy: boolean
   /** Switch to the reading and, when there is none, ask for one; resolves to the refusal text or null */
   onReading: (item: TopicMaterial) => Promise<string | null>
+  visuals: string[]
+  onVisual: (item: TopicMaterial) => Promise<string | null>
 }) {
   const S = useT().studio
   const [query, setQuery] = useState(''), [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false), [error, setError] = useState('')
@@ -125,8 +130,9 @@ export function Materials({ api, topicId, items, error: loadError, loaded, activ
       {(error || loadError) && <p className="mw-error studio-note" role="alert">{error || loadError}</p>}
       {!items.length ? !loadError && loaded && <EmptyMaterials />
         : !shown.length ? <p className="studio-note materials-none" role="status">{S.materials.noMatch}</p>
-        : <ul className="materials-list" aria-label={S.materials.title}>{shown.map(item => <Row key={item.id} item={item} active={item.id === activeId} read={readings.includes(item.id)} readingBusy={readingBusy}
-          onOpen={() => onOpen(item)} onReading={() => { setError(''); void onReading(item).then(failure => { if (failure) setError(failure) }) }} onRemove={() => void act(() => api.unreference(topicId, item.id))} />)}</ul>}
+        : <ul className="materials-list" aria-label={S.materials.title}>{shown.map(item => <Row key={item.id} item={item} active={item.id === activeId} read={readings.includes(item.id)} seen={visuals.includes(item.id)} readingBusy={readingBusy}
+          onOpen={() => onOpen(item)} onReading={() => { setError(''); void onReading(item).then(failure => { if (failure) setError(failure) }) }}
+          onVisual={() => { setError(''); void onVisual(item).then(failure => { if (failure) setError(failure) }) }} onRemove={() => void act(() => api.unreference(topicId, item.id))} />)}</ul>}
     </div>
   </aside>
 }

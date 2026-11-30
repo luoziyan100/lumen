@@ -15,9 +15,11 @@
  *        标签放在物体一侧，用一条细引线连回去：候选位置从右、左、上、下依次试，避开已放下的标签和登记过的主要物体（major），
  *        都放不下就按 priority 从低到高藏起；column: 'right' | 'left' 的标签排成画布边上的一列（5190 的层名就是这样）。
  *        major(object) 登记的是紧凑的主要物体（胞体、簇心、SST）：按包围球投到屏幕的方框算；眼睛核对任何可见标签都不压在它上面。
- *        相机：人拖动后的视角存进宿主（键 <id>:camera）；views 是命名视角，登记 moment 驱动 camera，飞行走 motion 的补间时钟，
- *        所以减少动态效果时直接到位，look 能把它停在半程。track(object, 名) 把 3D 物体的屏幕位置登记成 motion 探针（P14）。
- *        pick：3D 物体本身做点击目标（按下到松开移动不到 4px 才算点），登记进 kit.handles，带 at() 给 look 算屏幕位置。
+ *        相机：没有存过的视角时，首帧按场景里全部可见形体（major 必在其中，地面网格除外）的总包围球取景（方向沿 camera.position，距离按视场与宽高比让包围球留 30% 边），camera.frame: false 才照原样；
+ *        人拖动后的视角存进宿主（键 <id>:camera）；views 是命名视角，登记 moment 驱动 camera，飞行走 motion 的补间时钟，
+ *        所以减少动态效果时直接到位，自检能把它停在半程。track(object, 名) 把 3D 物体的屏幕位置登记成 motion 探针（P14）。
+ *        pick：3D 物体本身做点击目标（按下到松开移动不到 4px 才算点），登记进 kit.handles，带 at() 给页内自检算屏幕位置、hold(on) 给页内自检点它时停住轨道控制；
+ *        画布本身登记成 camera: true 的拖拽柄，自检把它算作视图操弄，不拿合成事件去拖。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import * as THREE from 'three'
@@ -65,9 +67,8 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
   controls.addEventListener('end', saveCam)
   renderer.domElement.dataset.handle = 'drag'
   renderer.domElement.setAttribute('aria-label', '拖动旋转，滚轮缩放')
-  kit.handles.push({ el: renderer.domElement, kind: 'drag', label: '旋转视角' })
+  kit.handles.push({ el: renderer.domElement, kind: 'drag', label: '旋转视角', camera: true })
 
-  // ---- 命名视角：飞行走 motion 的补间时钟 ----
   let flight = null
   function fly(name, { ms = 700 } = {}) {
     const v = views[name]
@@ -90,7 +91,6 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
   }
   register('camera', id, { go: (name, opts) => fly(name, opts), read: viewName })
 
-  // ---- 灯光与地面：主题定，页面不建 ----
   const hemi = new THREE.HemisphereLight()
   const key = new THREE.DirectionalLight(0xffffff)
   key.position.set(5, 9, 6)
@@ -139,7 +139,6 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
   stage.on('theme', paint)
   paint()
 
-  // ---- 有分量的几何：板、管、球 ----
   function slab({ w = 2, d = 2, h = 0.08, color = 'line', opacity = 1, at = [0, 0, 0] } = {}) {
     const g = new THREE.Group()
     const geo = new THREE.BoxGeometry(w, h, d)
@@ -177,7 +176,6 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
     return mesh
   }
 
-  // ---- 屏幕投影 ----
   const v = new THREE.Vector3(), up = new THREE.Vector3(), box = new THREE.Box3(), ball = new THREE.Sphere()
   function screenOf(target) {
     if (target.isObject3D) target.getWorldPosition(v)
@@ -189,6 +187,20 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
   function shown(o) { for (let n = o; n; n = n.parent) if (n.visible === false) return false; return true }
   const majors = []
   function major(object, name) { majors.push({ object, name }); return object }
+  let framing = !savedCam && cam.frame !== false
+  controls.addEventListener('start', () => { framing = false })
+  function frameMajors() {
+    const all = new THREE.Box3()
+    for (const m of majors) if (shown(m.object)) all.union(box.setFromObject(m.object))
+    scene.traverse(o => { if (o.isMesh && o !== grid && shown(o)) all.union(box.setFromObject(o)) })
+    if (all.isEmpty()) return
+    all.getBoundingSphere(ball)
+    const dir = camera.position.clone().sub(controls.target).normalize()
+    const half = THREE.MathUtils.degToRad(camera.fov / 2), fit = Math.min(half, Math.atan(Math.tan(half) * camera.aspect))
+    controls.target.copy(ball.center)
+    camera.position.copy(ball.center).addScaledVector(dir, Math.max(ball.radius, 1e-3) * 1.3 / Math.sin(fit))
+    controls.update()
+  }
   function majorRect(m) {
     if (!shown(m.object)) return null
     box.setFromObject(m.object).getBoundingSphere(ball)
@@ -199,7 +211,6 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
     return { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r, name: m.name }
   }
 
-  // ---- 标签：放在一侧，细引线连回 ----
   const labels = []
   function label(target, text, { sym, priority = 0, color = 'ink', className = '', src: labelSrc, column } = {}) {
     const div = document.createElement('div')
@@ -272,7 +283,6 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
     return found
   })
 
-  // ---- 拾取与探针 ----
   const picks = []
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
   let down = null
@@ -294,7 +304,7 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
   }
   function pick(object, { tap, label: name = '' }) {
     picks.push({ object, tap })
-    kit.handles.push({ el: renderer.domElement, kind: 'tap', label: name, at: at(object) })
+    kit.handles.push({ el: renderer.domElement, kind: 'tap', label: name, at: at(object), hold: on => { controls.enabled = !on } })
     return object
   }
   function track(object, name) {
@@ -320,6 +330,7 @@ export function scene3d(el, { camera: cam = {}, src, id = 'scene', views = {}, g
     const dt = Math.max(0, now - last) / 1000
     last = now
     for (const fn of frameFns) fn(dt, now / 1000)
+    if (framing && majors.length) { framing = false; frameMajors() }
     controls.update()
     renderer.render(scene, camera)
     placeLabels()

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: stage.js 的 on('basis') 与 kit 根对象；check.js 的 holderOf 与 NUMBER 规则（经 auditNumbers 同一判定）
- * [OUTPUT]: 无导出；副作用：宿主「依据」开着时在页面上画来路框与贴片，并登记 kit.basisAudit()（含贴片压字清单）与 kit.quietAudit()（含底线 floorOk）给 look 用
+ * [OUTPUT]: 无导出；副作用：宿主「依据」开着时在页面上画来路框与贴片，并登记 kit.basisAudit()（含贴片压字清单）与 kit.quietAudit()（含底线 floorOk）给页内自检 audit.js 用
  * [POS]: 「依据」开关的页面半边。关着时页面安静：出处钉没有虚线、底色和页码，只留「推断」「示意」的小上标。
  *        开着时，每个直接包住数字的 pin / data / calc / illus 元素、每段推断与示意，都套一个细框，角上写来路：
  *        p7（原文第 7 页）、算（compute 输出）、式（页面公式）、示意、推断。框画在一层 fixed 叠层上，不动页面排版，
@@ -27,7 +27,6 @@ function shown(el) {
   return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
 }
 
-/** 该显出来路的元素：直接包住数字的有来路元素，加上每段推断与示意。 */
 function targets() {
   const out = new Map()
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
@@ -47,7 +46,6 @@ function targets() {
 
 const TAG = { data: () => '算', calc: () => '式', illus: () => '示意', infer: () => '推断', pin: el => `p${el.dataset.page}` }
 
-/** 视口里每段可见文字的行框（依据叠层自己的除外）：贴片要躲开它们。 */
 function textRects() {
   const out = []
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
@@ -64,7 +62,6 @@ function textRects() {
 }
 const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
 
-/** 贴片候选位：框的右上角外、右侧、下方、左侧、左上角外；取第一个不压字、不压别的贴片的位置。 */
 function place(r, w, h) {
   return [
     { left: r.right - w + 1, top: r.top - h - 1 },
@@ -115,7 +112,6 @@ stage.on('basis', m => set(m.on))
 addEventListener('scroll', () => on && draw(), true)
 addEventListener('resize', () => on && draw())
 
-/** look 用：开着时，每个可见的目标都有一个框。 */
 kit.basisAudit = () => {
   draw()
   const boxes = new Set([...(layer?.children ?? [])].map(b => b.__for))
@@ -124,7 +120,6 @@ kit.basisAudit = () => {
   return { on, targets: list.length, boxed: list.length - missing.length, missing, chipOverlaps: chipReport }
 }
 
-/** look 用：关着时，有来路的元素没有虚线，行内的也没有底色（卡片自己的面不算胶囊）；推断与示意的小上标仍然看得见，而且不是胶囊。 */
 kit.quietAudit = () => {
   const noisy = []
   for (const [el, kind] of targets()) {

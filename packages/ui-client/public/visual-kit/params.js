@@ -1,7 +1,7 @@
 /**
  * [INPUT]: stage.js 的状态保存；check.js 的 report
  * [OUTPUT]: params(el | null, specs, { id }) → { values, on(fn), set(name, value) | set({ 名: 值 }) }；同时维护 window.lumenParams 并派发 lumen:params 事件；
- *           登记 moment 驱动 params，题目可以声明 moment = { params: {…} }
+ *           登记 moment 驱动 params（驱动带校验过的 specs，页内自检据此挑另一个取值），题目可以声明 moment = { params: {…} }
  * [POS]: 参数控件。形状照 Lumen 的 lumenParams（range / toggle / choice），校验规则照搬
  *        lumen/packages/mastra-service/src/studio/widget-check.ts 的 normalizeParams（最多 6 个、name 格式、取值范围），
  *        这样在这里写过的参数声明可以原样搬回 Lumen。值存在宿主，刷新后恢复。读数标 data-src="input"：那是人拧出来的，不是论文的数。
@@ -84,16 +84,14 @@ export function params(el, specs, { id = 'params' } = {}) {
     for (const p of ok) el.append(control(p, values[p.name], v => set({ [p.name]: v }), view => { views[p.name] = view }))
   }
   window.lumenParams = { ...values }
-  register('params', id, { go: patch => set(patch), read: () => ({ ...values }) })
+  register('params', id, { go: patch => set(patch), read: () => ({ ...values }), specs: ok })
   return {
     values,
     on(fn) { fns.add(fn); return () => fns.delete(fn) },
-    /** 程序或画面内控件替人拧一下：和侧栏走同一条路，照样存进宿主、照样通知。可一次改几个。 */
     set(name, value) { typeof name === 'object' ? set(name) : set({ [name]: value }) },
   }
 }
 
-/** 侧栏里的一个控件。只放画面里摸不到的量。 */
 function control(p, value, onInput, bindView) {
   const row = document.createElement('label')
   row.className = `lm-param lm-param-${p.type}`

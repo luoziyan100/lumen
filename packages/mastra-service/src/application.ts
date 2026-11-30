@@ -165,7 +165,6 @@ export async function createApplication(options: ApplicationOptions) {
     return found.sort((a, b) => b.at - a.at).map(({ at: _at, ...message }) => message)
   }
   const conceptTools = createConceptTools(studio, materials, boardWriter, topicMessages)
-  // -------- Visuals: data files come from run_code runs in the topic workspace; the screenshot of visual_look rides the next request once, behind the same vision gate as the glance --------
   const visuals = createVisualTools(studio, materials, boardWriter, context => {
     const filesystem = bound.get(ownerOf(context))?.filesystem
     if (!(filesystem instanceof LocalFilesystem)) throw new Error('Topic local filesystem is required')

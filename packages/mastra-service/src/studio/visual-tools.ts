@@ -29,9 +29,7 @@ type Access = ReturnType<typeof createMaterialAccess>
 type Context = ToolExecutionContext | undefined
 type Prompt = ProcessLLMRequestArgs['prompt']
 type UserContent = Extract<Prompt[number], { role: 'user' }>['content']
-/** The topic workspace's base path for a tool call: where run_code ran and left its files */
 export type WorkdirResolver = (context: Context) => string
-/** The conversation (resourceId) of a request, null outside an opened main session */
 export type RequestOwner = (context: { requestContext?: ToolExecutionContext['requestContext'] } | undefined) => string | null
 
 const PDF = 'application/pdf'
@@ -63,7 +61,6 @@ function refuse(rule: string, message: string): never {
   throw new StudioError(message, 400, 'visual.invalid', { rule })
 }
 
-/** Read one data file and prove the named run wrote it: the run's script was written before the file changed, and its log after. */
 async function provenance(root: string, ref: z.infer<typeof fileRef>, where: string): Promise<VisualFile> {
   if (!PATH.test(ref.path)) refuse('file', `${where}的 path「${ref.path}」不合格式；写工作区里的相对路径，如 out/decay.json，不带 .. 和开头的 /`)
   if (!RUN.test(ref.run)) refuse('file', `${where}的 run「${ref.run}」不合格式；写 run_code 返回的 runPath，如 runs/1b2c…`)
@@ -229,7 +226,6 @@ export function createVisualTools(studio: Studio, access: Access, writer: BoardW
   return { tools, processor }
 }
 
-/** Two request processors as one (the second sees the first one's prompt), so the vision gate of createInputProcessors covers both. */
 export function chainProcessors(id: string, first: InputProcessor, second: InputProcessor): InputProcessor {
   return {
     id,

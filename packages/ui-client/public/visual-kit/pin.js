@@ -3,7 +3,7 @@
  * [OUTPUT]: pin(target, { page, quote })、pinned(text, { page, quote }) → <span>
  * [POS]: 出处钉。钉上之后，直接写在目标里的数字算「有出处」（data-src="pin"）。默认安静：正文里没有虚线、底色和页码上标；
  *        悬停或键盘聚焦才显示第几页与引文，点击或回车发出「落回第 N 页」。宿主「依据」开着时，basis.js 才把页码显在画面上。
- *        每个钉登记在 __lumenKit.pins，look 用论文逐页原文按 Lumen 的 quoteFound 规则（NFKC、忽略空白）核对引文确实在那一页（P3）。
+ *        每个钉登记在 __lumenKit.pins，引文是字面量，visual_write 的静态检查用论文逐页原文按 quoteFound 规则（NFKC、忽略空白）核对它确实在那一页。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { kit, stage } from './stage.js'

@@ -16,7 +16,6 @@ import type { Visual, VisualAnswerKind, VisualBet, VisualFile, VisualGuess, Visu
 
 export const VISUAL_LIMITS = { html: 256 * 1024, file: 512 * 1024, files: 2 * 1024 * 1024, fileCount: 16, questions: 6, title: 80, curvePoints: 200, report: 64 * 1024, png: 4 * 1024 * 1024 } as const
 
-/** One resolved answer as visual_write stored it: no `from` references are left, the reveal text is already filled. */
 export interface SealedAnswer {
   kind: VisualAnswerKind
   answer: unknown
@@ -40,7 +39,6 @@ function interp(xs: number[], ys: number[], x: number) {
   return ys[ys.length - 1]!
 }
 
-/** The stage host's judge: a choice is equal or not; a value within tolerance; a curve by its mean absolute error over the answer's span. */
 export function judge(spec: SealedAnswer, guess: VisualGuess): { correct: boolean; error?: number } {
   if (spec.kind === 'choice') return { correct: guess === spec.answer }
   if (spec.kind === 'value') {
@@ -54,7 +52,6 @@ export function judge(spec: SealedAnswer, guess: VisualGuess): { correct: boolea
   return { correct: error <= (spec.tolerance ?? 0), error }
 }
 
-/** `{answer}` and `{key.path}` in a reveal text take their values from the answer and the reveal data, so the text never repeats a number by hand. */
 export function fill(text: string, answer: unknown, data: unknown) {
   return text.replace(/\{([\w.]+)\}/g, (match, key: string) => {
     let value: unknown = key === 'answer' ? answer : data
