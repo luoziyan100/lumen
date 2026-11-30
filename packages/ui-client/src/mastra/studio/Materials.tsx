@@ -61,7 +61,7 @@ function Row({ item, active, read, seen, readingBusy, onOpen, onReading, onVisua
     </button>
     <button type="button" className="material-reading" disabled={!read && readingBusy} title={!read && readingBusy ? S.reading.busy : undefined}
       aria-label={labelled(read ? S.reading.open : S.reading.write, item.title)} onClick={onReading}>{read ? S.reading.open : S.reading.write}</button>
-    {read && <button type="button" className="material-reading material-visual" disabled={!seen && readingBusy} title={!seen && readingBusy ? S.visual.busy : undefined}
+    {read && <button type="button" className="material-visual" disabled={!seen && readingBusy} title={!seen && readingBusy ? S.visual.busy : undefined}
       aria-label={labelled(seen ? S.visual.open : S.visual.make, item.title)} onClick={onVisual}>{seen ? S.visual.open : S.visual.make}</button>}
     <button type="button" className="icon-btn material-remove" aria-label={labelled(S.materials.remove, item.title)} title={S.materials.remove} onClick={onRemove}><CloseIcon /></button>
   </li>

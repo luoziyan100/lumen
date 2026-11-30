@@ -13,7 +13,7 @@
 - `params.js`：参数控件，驱动带校验过的 specs。`handle.js`：画面元素做控件，合成指针事件也能走通。
 - `scene3d.js`：3D 场景，灯、地面、材质由主题定。没有存过的视角时，首帧按全部可见形体的包围球取景。画布登记成 camera 柄，3D 拾取带 hold()。
 - `motion.js`：补间时钟与探针。`stepper.js`：步进条。`plot.js`：d3 曲线。`bars.js`：对比条。`math.js`：KaTeX 公式。
-- `data.js`：读 visual_write 交来的文件，带运行记录。`calc.js`：页内现算，有核对。`pin.js`：出处钉，点它经宿主落回原文。
+- `data.js`：读 visual_write 交来的文件，带运行记录。`calc.js`：页内现算，有核对；check 不是样本数组时报 error，页面照常画完。`pin.js`：出处钉，点它经宿主落回原文。
 - `note.js`：「推断」「示意」常显上标。`basis.js`：「依据」开关的页面半边与两种审计。`legend.js`：读法栏。`tip.js`：唯一悬停层。
 - `index.js`：`@lumen/kit` 的门面。plot、scene3d、math 各走自己的入口。
 - `kit.css`：kit 的全部样式，颜色只用宿主注入的 `--lm-*`。

@@ -14,7 +14,7 @@ P0 预注册：工具结果必须进入下一轮模型请求；两个会话不�
 
 - `background.test.ts`：原生后台子代理的单子取消与父运行独立性。
 - `persona.test.ts`：完整应用主 Agent 实际 system 提示包含完整画图规则与共画白板信念/白板工具（AI 判断画什么、用户正看着的地方就是桌面、擦了用户的笔画要说清且一键可恢复；supersede、容量与 blockIds 等旧区块规则不再出现），与界面主题颜色裁决镜像。另锁半步信念与 `reading_step` 工具名（2026-11-26），以及概念图信念与 `concept_view`/`concept_write` 两行、「第一节要快」原句不动（2026-11-29）。
-- `studio/visuals.test.ts`（2026-11-29）：可视化端到端（真实 Controller、run_code、catalog.sqlite、HTTP）：手册 ≤10KB 且范例过静态检查；来路记的是写它的那次运行；三件工具只给主 Agent、类别 read/edit/read；14 种静态拒绝各一次，表不变、信息写明下一步；答案封存到押注，同一题第二次押得第一次的结论；回退在两版间翻转，新写只留它和之前显示的那版；桌面的 look 到达 visual_look，PNG 只随下一次请求一次；未认证 401；随资料与主题级联。persona.test 另锁「做可视化」信念与三行工具。
+- `studio/visuals.test.ts`（2026-11-29）：可视化端到端（真实 Controller、run_code、catalog.sqlite、HTTP）：手册 ≤10KB 且范例过静态检查；来路记的是写它的那次运行；三件工具只给主 Agent、类别 read/edit/read；15 种静态拒绝各一次（含 calc 的 check 写成函数），表不变、信息写明下一步；答案封存到押注，同一题第二次押得第一次的结论；回退在两版间翻转，新写只留它和之前显示的那版；桌面的 look 到达 visual_look，PNG 只随下一次请求一次；vision 为 off 时同一个 look 不挂图、任何请求都不带 PNG，工具说明只有自检报告；未认证 401；随资料与主题级联。persona.test 另锁「做可视化」信念与三行工具。
 - `permissions.test.ts`：完整应用主 Agent 实际请求中的每个工具都有权限类别或单独放行，防止漏登记触发人工审批。
 - `tool-pairing.test.ts`：并行后台委派后持久历史与下一轮实际请求的 toolCallId 唯一且配对；裸 Agent、纯原生 Controller 与完整应用均验证（1.67.0 重复 id 缺陷已随 1.82.0 关闭，1.85.0 复核仍通过）；子专家 workspace 元数据进入父线程为 todo 子用例（台账 F2，1.85.0 仍复现）。
 

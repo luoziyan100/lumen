@@ -5,6 +5,7 @@
  *           provenance names that run; the three tools are read/edit/read and the main agent's only; every static refusal answers once with its rule and the next step and leaves the visual tables
  *           unchanged; the answer is sealed (neither the tool result nor GET carries it) until a bet, which judges, records one row and returns the same verdict to a second bet; rollback flips between
  *           the two kept versions and a new write keeps only itself and the version shown before it; the app's look reaches visual_look and its PNG rides the next provider request once;
+ *           with vision off the same look queues nothing, no request carries the PNG and the note says the report is all there is;
  *           the visual routes refuse without the token; everything cascades with the material and the topic
  * [POS]: the visual's end-to-end proof on the service side; the controllable model proves mechanism only and never stands in for real-model acceptance
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -44,11 +45,11 @@ console.log('ok')`
 
 const page = VISUAL_GUIDE_EXAMPLE.html.replaceAll('每个原子每一步衰变的概率固定为 p', LINE)
 
-async function environment() {
+async function environment(vision?: 'off') {
   const dataRoot = await mkdtemp(join(tmpdir(), 'lumen-visuals-'))
   let next: { name: string; args: unknown } | null = null, calls = 0
   const fixture = fixtureProvider(request => said(request) || !next ? textReply('好') : toolReply(next.name, next.args, `call-${++calls}`))
-  const service = await createHttpService({ dataRoot, token, model: { baseURL: 'https://fixture.invalid/v1', apiKey: 'fixture', model: 'test', fetch: fixture.fetch } })
+  const service = await createHttpService({ dataRoot, token, model: { baseURL: 'https://fixture.invalid/v1', apiKey: 'fixture', model: 'test', fetch: fixture.fetch, vision } })
   ensureTopic(service, 'p')
   await service.catalog.createSession('p', 'a')
   const session = await service.application.session('p', 'a')
@@ -118,6 +119,7 @@ test('visual tools: write with provenance, refusals, sealing and bets, rollback,
       [swap("data.load('out/decay.json')", "data.load('sealed/half.json')"), /封存文件/],
       [swap(`{ page: 1, quote: '${LINE}' }`, `{ page: 2, quote: '${LINE}' }`), /不在第 2 页上.*read_material/],
       [swap("moment: { params: { t: { from: 'answer' } } },", ''), /没有 moment/],
+      [swap('stage.rendered()', "calc('h', x => x, { check: fn => fn(1) === 1 }); stage.rendered()"), /check 写成了函数.*样本数组/],
       [{ answers: {} }, /在 answers 里没有封存答案/],
       [{ answers: { half: { kind: 'choice', answer: 'a' } } }, /在页面里是 value，封存答案却是 choice/],
       [{ answers: { half: { ...VISUAL_GUIDE_EXAMPLE.answers.half, secrets: ['mid_p'] } } }, /揭晓前就看得到.*sealedFiles/],
@@ -188,5 +190,24 @@ test('visual tools: write with provenance, refusals, sealing and bets, rollback,
     await env.service.application.stop('p', 'a')
     assert.equal((await env.http('/topics/p', { method: 'DELETE' })).status, 204)
     for (const table of TABLES) assert.equal(count(table), 0, `${table} went with the topic`)
+  } finally { await env.close() }
+})
+
+test('visual_look with vision off: nothing is queued, and the note says the report is all there is', { timeout: 120000 }, async () => {
+  const env = await environment('off')
+  try {
+    const pdf = await env.upload('decay.pdf', new Uint8Array(pagedPdf([[LINE]])), 'p')
+    const run = JSON.parse(await env.call('run_code', { language: 'node', code: DATA })).runPath as string
+    const written = await env.call('visual_write', { itemId: pdf, title: '半衰期', html: page, files: [{ path: 'out/decay.json', run }], sealedFiles: [{ path: 'sealed/half.json', run }],
+      answers: { half: { ...VISUAL_GUIDE_EXAMPLE.answers.half, secrets: ['half_step'] } } })
+    assert.equal(JSON.parse(written).version, 1, written)
+    assert.equal((await env.http(`/topics/p/visuals/${pdf}/look`, { method: 'POST', body: JSON.stringify({ version: 1, png: PNG, width: 900, height: 620, report: { errors: [] } }) })).status, 204)
+    const looked = JSON.parse(await env.call('visual_look', { itemId: pdf }))
+    assert.equal(looked.seen, true)
+    assert.match(looked.note, /没有截图（当前模型不看图）/)
+    assert.doesNotMatch(looked.note, /下一步可见/)
+    await env.call('visual_guide', {})
+    const image = env.fixture.requests.slice(-3).some(request => request.messages.some(message => JSON.stringify(message.content).includes('iVBORw0KGgo')))
+    assert.equal(image, false, 'no screenshot rides any request with vision off')
   } finally { await env.close() }
 })

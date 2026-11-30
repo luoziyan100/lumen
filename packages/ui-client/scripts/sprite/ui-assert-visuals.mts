@@ -6,7 +6,7 @@
  *           before any visual the view is the lamp alone with no text and no button; 「做可视化」 sends the model text, the app follows the write into the view, the page renders and the kit self-check
  *           reaches visual_look (W1: the step param changes data, the camera changes the view; the bet card and the stage share the screen; the floor holds; no page error); a bet lands once in
  *           visual_bets, reveals on the spot and moves the stage to the question's moment (step 6); a reload keeps the verdict and the moment; a broken version shows the one failure line, and
- *           「请 AI 修正」 sends the fix request; 回到上一版 brings back the working version with its bet; 原文 opens the paper beside the stage. Every pass: the iframe width, the tier, dark reaching the page,
+ *           the broken version posts a failure look (report.failed, the diagnostic in errors); 「请 AI 修正」 sends the fix request; 回到上一版 brings back the working version with its bet; 原文 opens the paper beside the stage. Every pass: the iframe width, the tier, dark reaching the page,
  *           the bar on one line, no horizontal overflow, a screenshot; with both panes open the centre is 700–950 wide; the last pass shrinks the window until the page is 550×380 (tiny): the result line sits
  *           clear of the title, no button wraps, nothing overflows
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; screenshots and the audit reports land in the evidence directory, never in the repo.
@@ -195,6 +195,10 @@ try {
       const failedLine = await page.evaluate(() => ({ lines: document.querySelectorAll('.visual-failed').length, text: document.querySelector('.visual-failed span')?.textContent, button: document.querySelector('.visual-failed button')?.textContent, rollback: [...document.querySelectorAll('.visual-bar button')].map(b => b.textContent) }))
       check(`${tag} 坏的一版：一行失败提示和「${S.visual.fix}」，顶栏出现「${S.visual.rollback}」`, failedLine.lines === 1 && failedLine.text === S.visual.failed && failedLine.button === S.visual.fix && failedLine.rollback.includes(S.visual.rollback), JSON.stringify(failedLine))
       await page.screenshot({ path: shot('failed') })
+      const brokenVersion = (db.prepare('SELECT version FROM visuals ORDER BY updated_at DESC').get() as { version: number }).version
+      await waitFor('the failure look', () => { const row = lookRow(); return !!row && row.version === brokenVersion && JSON.parse(row.report).failed === true }, 25000)
+      const failure = JSON.parse(lookRow()!.report)
+      check(`${tag} 坏的一版也交 look：report.failed，errors 带诊断原文，visual_look 能告诉模型页面坏了`, failure.failed === true && failure.errors.length === 1 && (useWebkit || /broken-on-purpose/.test(failure.errors[0])), JSON.stringify(failure.errors))
       const before = userTexts.length
       await page.locator('.visual-failed button').click()
       await waitFor('the fix request', () => userTexts.slice(before).some(text => text.includes('可视化页面运行出错：') && (useWebkit || text.includes('broken-on-purpose'))))

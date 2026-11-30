@@ -1,8 +1,10 @@
 /**
  * [INPUT]: the visual store and its limits and fill rule, visual-check's static check, visual-guide's handbook, material access (R15 open, the PDF page cache, plain text) and reading's quote rule,
- *          the board's trusted writer (topic, conversation, run), a resolver from the call to the topic workspace's base path (where run_code runs), a resolver from a request to its conversation
+ *          the board's trusted writer (topic, conversation, run), a resolver from the call to the topic workspace's base path (where run_code runs), a resolver from a request to its conversation,
+ *          and whether the call's model looks at images (the session model's vision setting)
  * [OUTPUT]: createVisualTools → { tools, processor }: visual_guide (read: the handbook), visual_write (edit: one paper's visual, replacing the shown version and keeping the one before),
- *           visual_look (read: waits for the app's look at the shown version and returns the kit's self-check report; with vision the screenshot rides the next request);
+ *           visual_look (read: waits for the app's look at the shown version and returns the kit's self-check report; with vision the screenshot rides the next request, with vision off
+ *           nothing is queued and the note says the report is all there is);
  *           the processor puts that screenshot into the conversation's next provider request once, as one user file part; chainProcessors (two request processors as one, the glance first)
  * [POS]: the AI's only way to make a visual (main agent only). The service checks what would break a promise: the material is this topic's (R15), every data file was written by the run_code run
  *        it names (the file changed between the run's script and its log), every literal pin and every pinned answer quotes its page, every answer's `from` resolves, and the page passes
@@ -31,6 +33,7 @@ type Prompt = ProcessLLMRequestArgs['prompt']
 type UserContent = Extract<Prompt[number], { role: 'user' }>['content']
 export type WorkdirResolver = (context: Context) => string
 export type RequestOwner = (context: { requestContext?: ToolExecutionContext['requestContext'] } | undefined) => string | null
+export type VisionCheck = (context: Context) => boolean
 
 const PDF = 'application/pdf'
 const LOOK_MS = 20_000, POLL_MS = 300
@@ -106,7 +109,7 @@ function shapeOk(kind: SealedAnswer['kind'], answer: unknown) {
   return !!curve && Array.isArray(curve.x) && Array.isArray(curve.y) && curve.x.length === curve.y.length && curve.x.length > 1 && [...curve.x, ...curve.y].every(Number.isFinite)
 }
 
-export function createVisualTools(studio: Studio, access: Access, writer: BoardWriter, workdir: WorkdirResolver, owner: RequestOwner) {
+export function createVisualTools(studio: Studio, access: Access, writer: BoardWriter, workdir: WorkdirResolver, owner: RequestOwner, sees: VisionCheck) {
   const pending = new Map<string, { topicId: string; itemId: string; version: number }>()
 
   async function checkPins(context: Context, opened: Awaited<ReturnType<Access['open']>>, pins: { page?: number; quote: string; where: string }[]) {
@@ -193,9 +196,11 @@ export function createVisualTools(studio: Studio, access: Access, writer: BoardW
         for (const end = Date.now() + LOOK_MS; ;) {
           const look = studio.visuals.look(topicId, itemId)
           if (look && look.version === visual.version) {
-            if (look.png && threadId) pending.set(threadId, { topicId, itemId, version: look.version })
+            const shown = !!look.png && sees(context)
+            if (shown && threadId) pending.set(threadId, { topicId, itemId, version: look.version })
             return { seen: true, version: look.version, size: `${look.width}×${look.height}`, report: look.report,
-              note: look.png ? '截图在下一步可见：先看图，再对照报告决定改什么' : '这次只有自检报告，没有截图（不在桌面壳里）' }
+              note: shown ? '截图在下一步可见：先看图，再对照报告决定改什么'
+                : look.png ? '这次只有自检报告，没有截图（当前模型不看图）；按自检报告决定改什么' : '这次只有自检报告，没有截图（不在桌面壳里）' }
           }
           if (Date.now() >= end || signal?.aborted) return { seen: false, version: visual.version, note: '拿不到画面：用户没开着「可视化」视图，或页面没调 stage.rendered()。在对话里请用户打开它，别凭想象交付' }
           await new Promise(resolve => setTimeout(resolve, POLL_MS))

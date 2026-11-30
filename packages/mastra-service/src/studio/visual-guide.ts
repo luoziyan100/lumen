@@ -1,7 +1,8 @@
 /**
  * [INPUT]: none
  * [OUTPUT]: VISUAL_GUIDE (the Lumen visual handbook, ≤10KB, returned by visual_guide); VISUAL_GUIDE_EXAMPLE (the example's page, answers and data, which the tests run through visual_write's static check)
- * [POS]: the Lumen edition of the stage's manual.md. Beliefs first, then the loop with run_code → visual_write → visual_look, the kit's parts, and one complete example.
+ * [POS]: the Lumen edition of the stage's manual.md. Beliefs first, then the loop with run_code → visual_write → visual_look (the sandbox's python has only the standard library and node runs ES modules;
+ *        the first version goes out once the page's numbers exist), the kit's parts, and one complete example.
  *        The example lives in code so the guide and the check cannot drift apart: visual.test.ts feeds it to checkVisualHtml
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -96,7 +97,7 @@ export const VISUAL_GUIDE = `# Lumen 可视化手册
 ## 二、工作循环
 
 1. read_material 按页读原文，找那一个画面和一道值得猜的题。
-2. 用 run_code 算数：产物用相对路径写进工作区（页面读的放 out/，答案放 sealed/）。记下返回的 runPath。
+2. 用 run_code 算数：产物用相对路径写进工作区（页面读的放 out/，答案放 sealed/）。记下返回的 runPath。python 只有标准库；node 是 ES 模块，用 import。算出页面要的数就先交一版，再按 visual_look 改。
 3. visual_write({ itemId, title, html, files: [{ path: 'out/x.json', run }], sealedFiles: [{ path: 'sealed/y.json', run }], answers })。
 4. visual_look({ itemId })：零错误、截图里看得懂，才算过。不过就改，再写一版。
 
@@ -113,7 +114,7 @@ export const VISUAL_GUIDE = `# Lumen 可视化手册
 - \`params(null, specs)\` → \`p.values.名\`、\`p.set(名, 值)\`；声明的每个参数都要读到。\`handle(el, {drag(pt), tap(pt)})\` 把画面元素变成控件。
 - \`stepper(el, {steps, onStep(i, t)})\`：t∈[0,1) 是这一步走了多少，画 i 与 i+1 之间的插值。
 - 会动的东西标 \`data-motion="名"\`（plot 的 dots/vlines 写 \`motion\`，3D 用 \`s.track(物体, 名)\`）。\`tween(ms, e => …)\` 400–900ms。
-- \`bars(el, rows, {src, max, format})\`；\`same(el, 量名, 值)\`；\`calc(name, fn, {check})\`。
+- \`bars(el, rows, {src, max, format})\`；\`same(el, 量名, 值)\`；\`calc(name, fn, {check: [{args: [x], expect: y}, …]})\`：check 是 run_code 用另一种写法算出的样本数组，不是函数。
 - \`@lumen/kit/plot.js\`：\`plot(el, {src, x, y, series, dots, vlines, hlines})\` → \`{svg, x, y, update}\`。
 - \`@lumen/kit/scene3d.js\`：\`scene3d(el, {camera, views, ground})\`。灯与地面由主题给；形体只用工厂 \`slab\`、\`tube\`、\`sphere\`、\`material(色, {opacity, glow})\`，**不要 new THREE.*Light / *Material**。\`major(物体, 名)\` 登记主要物体（标签避开它们；默认取景收紧到全部形体），\`label(物体, 文字)\` 带引线放旁边。
 - \`@lumen/kit/math.js\`：\`tex(el, 式, {pin})\`。

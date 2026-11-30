@@ -5,7 +5,7 @@
  * [POS]: the visual half of widget-check.ts, run by visual_write before anything is written. Nothing executes: scripts are compiled, imports and calls are read as text.
  *        It refuses what would break a promise or leave the person a blank page: a remote or local load (the sandbox serves only the kit), network APIs, a page outside the kit shell,
  *        a light or material built by hand (scene3d owns them), params declared and never read or read and never declared, a data.load of a file not handed over (or of a sealed one),
- *        a prediction without a sealed answer of the same kind, a pin whose quote is not a literal, and a secret visible before the bet. The kit's in-page self-check covers the rest at runtime.
+ *        a calc whose check is a function instead of the sample array, a prediction without a sealed answer of the same kind, a pin whose quote is not a literal, and a secret visible before the bet. The kit's in-page self-check covers the rest at runtime.
  *        Every refusal names the rule, the thing and the next step
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -124,6 +124,12 @@ export function checkVisualHtml(html: string, input: VisualCheckInput): { pins: 
     ...calls(all, 'predict').flatMap(args => [...(/\bparams\s*:\s*\{([^}]*)\}/.exec(args)?.[1] ?? '').matchAll(/([A-Za-z_$][\w$]*)\s*:/g)].map(match => match[1]!))])
   for (const name of declared) if (!used.has(name)) refuse('params', `声明了参数「${name}」，页面却从不读它（p.values.${name}）；删掉这个声明，或让画面跟着它变`)
   for (const name of read) if (!declared.includes(name)) refuse('params', `读了 p.values.${name}，可 params([...]) 里没有声明「${name}」；补上声明（name、type、label、范围与默认值）`)
+
+  for (const args of calls(all, 'calc')) {
+    const name = /^\s*(['"])([^'"]+)\1/.exec(args)?.[2] ?? args.slice(0, 30)
+    if (/\bcheck\s*:\s*(?:async\b|function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/.test(args))
+      refuse('calc', `的公式 calc('${name}') 把 check 写成了函数；check 是 run_code 算出的样本数组 [{ args: [自变量…], expect: 值 }, …]，kit 开页时逐个核对`)
+  }
 
   const questions: VisualQuestion[] = []
   for (const [n, args] of calls(all, 'predict').entries()) {

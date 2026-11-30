@@ -3,7 +3,7 @@
  *          dev page on PORT (default 5191, refused when already taken); data root LUMEN_ASSERT_ROOT (default /tmp/lumen-obj-data, /tmp/lumen-* only, wiped at start); seeded topics: one with a material, takeaways and no sheet, one empty, one already read and drawn on
  * [OUTPUT]: browser evidence for the objects in the product (1440x900 and 1280x800, light and dark, zh and en): each object shows only in its empty state (typewriter: no
  *           reading, alone and centred; cabinet: no material, alone and centred; box: room under the topic list; easel: no sheet, or a live sheet with no stroke (V0), alone and centred on the canvas;
- *           press: no takeaway, alone and centred, gone with one (and 「写一条沉淀」 back) (V1); cork board, lamp and type case alone and centred (V2–V4), the lamp and type case named 「还没开放」 and the cork board (the empty concept map since 2026-11-29) 「还没有概念」, for screen readers only;
+ *           press: no takeaway, alone and centred, gone with one (and 「写一条沉淀」 back) (V1); cork board, lamp and type case alone and centred (V2–V4), the type case named 「还没开放」, the cork board (the empty concept map since 2026-11-29) 「还没有概念」 and the lamp (the empty Visuals view since 2026-11-29) 「这篇还没有可视化」, for screen readers only;
  *           every empty view holds only its object: min(560px, its room) wide, centre within 8px of the view's, no visible text outside the drawing, no button;
  *           the real controls next to them pass elementFromPoint (the Materials row's 写解读, upload, 写一条沉淀 once a takeaway exists, every view tab, ＋ new sheet, the lone tab and its 「⋯」, the canvas's zoom (Excalidraw's own since the canvas), Settings, every topic);
  *           the lamp's pool overlaps no text and no control; objects are aria-hidden, untabbable and never take focus; the box's card carries the topic's newest takeaway and
@@ -291,7 +291,7 @@ try {
     for (const [name, svg, id] of PLACEHOLDERS) {
       await view(page, S, name); await page.waitForSelector(`.studio-later-object svg.${svg}`)
       const placed = await aloneCentred(page, '.studio-later-object', svg)
-      const named = name === 'map' ? S.concepts.empty : S.notOpen
+      const named = name === 'map' ? S.concepts.empty : name === 'visual' ? S.visual.empty : S.notOpen
       check(`${tag} ${S.views[name]}：只有物件、居中（≤8px）、没有可见文字，读屏名是「${named}」`, placed === 'ok' && await page.getAttribute('.studio-later', 'aria-label') === named, JSON.stringify(placed))
       check(`${tag} ${S.views[name]} 物件是装饰`, (await decoration(page, '.studio-later-object')) === 'ok', await decoration(page, '.studio-later-object'))
       check(`${tag} ${S.views[name]}：每个视图标签可点`, await allHit(page, '.studio-views:not(.studio-views-ghost) [role=tab]'))

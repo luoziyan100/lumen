@@ -7,7 +7,8 @@
  *        theme, kit css) through the receiver, answers hello with saved state, bets, theme, the 依据 switch, the data files and whether to audit; persists page state per visual version in localStorage;
  *        sends a bet to the service and hands the reveal back; lands 原文 through the reading's split reader; follows the app's light/dark. Each version is audited once per app: init asks the
  *        page for the kit self-check (public/visual-kit/audit.js) until a look is posted, and the look carries the on-screen PNG when the iframe is fully in view inside the Tauri shell (else none),
- *        the kit's report and the diagnostics it saw, for visual_look. Messages are taken
+ *        the kit's report and the diagnostics it saw, for visual_look. A page that never finishes drawing is looked at too: the report is { failed, errors: [the first diagnostic] }, so
+ *        visual_look tells the model its page is broken instead of that the view is closed. Messages are taken
  *        only from its own iframe. A new version or a theme change mounts a fresh document; nothing runs twice in one document
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -79,7 +80,12 @@ function Stage({ api, topicId, visual, theme, basis, onOpenSource, onFailed }: {
     let looked = false, rendered = false
     const audit = !audited(visual)
     const post = (type: string, body: Record<string, unknown> = {}) => frame.current?.contentWindow?.postMessage({ type, ...body }, '*')
-    const stall = window.setTimeout(() => { if (!rendered) onFailed(diagnostics[0] ?? 'stage.rendered() was never called') }, RENDER_MS)
+    const stall = window.setTimeout(() => {
+      if (rendered) return
+      const reason = diagnostics[0] ?? 'stage.rendered() was never called'
+      onFailed(reason)
+      void look({ failed: true, errors: [reason], warnings: [] })
+    }, RENDER_MS)
     onFailed(null)
     async function look(report: Record<string, unknown>) {
       if (!audit || looked || !frame.current) return
