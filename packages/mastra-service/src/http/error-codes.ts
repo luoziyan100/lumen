@@ -26,6 +26,7 @@ export const ERROR_CODES = [
   'reading.not_found', 'reading.section_not_found', 'reading.invalid', 'reading.block_invalid', 'reading.too_many_sections', 'reading.too_many_paragraphs', 'reading.section_full', 'reading.paragraph_too_long',
   'reading.quote_too_short', 'reading.quote_not_on_page', 'reading.quote_not_in_text', 'reading.page_required', 'reading.page_not_applicable', 'reading.page_out_of_range',
   'concept.not_found', 'concept.name_taken', 'concept.name_empty', 'concept.invalid', 'concept.merge_cycle',
+  'visual.not_found', 'visual.invalid', 'visual.no_previous', 'visual.version_stale', 'visual.bet_invalid',
   'files.not_local', 'files.not_found',
   'agents.role_not_found', 'agents.invalid_request', 'agents.load_failed',
   'specialists.busy', 'specialists.no_context', 'specialists.not_continued',

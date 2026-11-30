@@ -10,10 +10,12 @@
  *           the material on the empty Reading view's typewriter (the picked one, else the one open beside, else the only one) and the request's end (first section, run end, or an idle
  *           conversation that already answered: a short run can end unseen); the Concept map view (2026-11-29) on the paper the Reading view shows, whose jumps land on a reading block,
  *           open the original alongside, or open a conversation at a message (identity + reveal + the sprite's summon); a reading open is recorded whenever the Reading view shows a reading, and a reading question with its block once the service accepted it (a refused send records nothing);
- *           each placeholder view is its slot's object alone, centred, named 「还没开放」 for screen readers only (Visuals and All slots; the kit decides lamp/type case or violin/metronome)
+ *           the Visuals view (2026-11-29; components/visual/VisualView over useVisuals) on the same paper as the Reading view: the Materials row's 「做可视化」 sends MODEL_TEXT.visualMake, and a
+ *           completed visual_write of the current turn while the topic runs pulls the centre to that paper's visual; its 原文 opens the original alongside;
+ *           the All placeholder is its slot's object alone, centred, named 「还没开放」 for screen readers only (the kit decides type case or metronome)
  * [POS]: the desktop's only workbench (it replaced the S2 transitional entry). It owns the topic's single conversation feed and lends it to the sprite, which reads the full view;
  *        the shell selects only the values it shows, so streamed text never re-renders the workbench. The sprite and the Reading view
- *        both post visible user messages on the native path (`say`), never a hidden prompt. Board and reading refresh ride only on the conversation's tool completion signals plus
+ *        both post visible user messages on the native path (`say`), never a hidden prompt. Board, reading and visual refresh ride only on the conversation's tool completion signals plus
  *        the running ETag fallback — no second event protocol
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -51,10 +53,12 @@ import { deskKit, type DeskSlot } from './objects/registry.ts'
 import { newestTakeaway, useSediment } from './useSediment'
 import { PaneToggle, Splitter, usePanes, type Side } from './Panes'
 import { ViewNav, type View } from './ViewNav'
+import { VisualView } from '../../components/visual/VisualView'
+import { latestVisualWrite, useVisuals, visualSignal } from '../../components/visual/useVisuals'
 import '../views/workbench.css'
 import './studio.css'
 
-const LATER_OBJECTS: Partial<Record<View, DeskSlot>> = { visual: 'visual', all: 'all' }
+const LATER_OBJECTS: Partial<Record<View, DeskSlot>> = { all: 'all' }
 const CONCEPT_WRITES = new Set(['concept_write'])
 
 const TOPIC_KEY = 'lumen.studio.topic'
@@ -94,9 +98,14 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const asks = useTopicAsks(api, topic?.id ?? null, sessions, identity, liveAsks)
   const conceptsWritten = useFeedSelect(feed, view => toolSignal(view.messages, CONCEPT_WRITES))
   const concepts = useConcepts(api, `${conceptsWritten}|${revision}|${topic?.id ?? ''}`, live && view === 'map')
+  const visualsWritten = useFeedSelect(feed, view => visualSignal(view.messages))
+  const latestVisual = useFeedSelect(feed, view => latestVisualWrite(view.messages), (a, b) => a?.callId === b?.callId)
+  const visuals = useVisuals(api, topic?.id ?? null, readings.itemId ?? readingItem, `${visualsWritten}|${revision}`, live)
+  const seenVisual = useRef('')
   const shownReading = view === 'reading' ? readings.reading?.itemId ?? null : null
   useEffect(() => { if (topic && shownReading) void api.readingOpened(topic.id, shownReading) }, [api, topic?.id, shownReading])
   const running = live || isRunning
+  useEffect(() => { if (latestVisual && latestVisual.callId !== seenVisual.current) { seenVisual.current = latestVisual.callId; if (running) { setReadingItem(latestVisual.itemId); setView('visual') } } }, [latestVisual, running])
   const usage = useUsage(api, topic?.id ?? null)
   useEffect(() => { api.userEdit = usage.act; return () => { api.userEdit = null } }, [api, usage.act])
   const lastSent = useFeedSelect(feed, view => { const sent = view.messages.filter(message => messageRole(message) === 'user').at(-1); return sent ? +new Date(sent.createdAt) : 0 })
@@ -228,6 +237,11 @@ export function StudioApp({ connection }: { connection: Connection }) {
     if (!failure) { requestText.current = text; setRequested(item.id) }
     return failure
   }
+  async function makeVisual(item: TopicMaterial): Promise<string | null> {
+    setReadingItem(item.id); setView('visual')
+    if (visuals.items.some(visual => visual.itemId === item.id)) return null
+    return say(null, MODEL_TEXT.visualMake(item.title, item.id))
+  }
   // ---- The empty Reading view's typewriter shows the picked material's title, else the one open beside, else the only one ----
   const opened = reading?.target.scope === 'library' ? reading.target.path : null
   const startItem = materials.items.find(item => item.id === (readingItem ?? opened)) ?? (materials.items.length === 1 ? materials.items[0]! : null)
@@ -290,6 +304,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
               land={land} onLanded={landed} onDismissStep={dismissStep} onAct={usage.act} />
             : view === 'board' ? <Board api={api} board={board} drawing={signal.drawing} focus={focus} sediment={sediment} invite={invite} />
             : view === 'map' ? <ConceptMap state={concepts} topicId={topic.id} paper={readings.items.length ? readings.itemId : null} titles={new Map(materials.items.map(item => [item.id, item.title]))} jumps={conceptJumps} />
+            : view === 'visual' ? <VisualView api={api} topicId={topic.id} state={visuals} onOpenSource={openSource} onSay={text => say(null, text)} />
             : view === 'settled' ? <Takeaways sediment={sediment} onJump={(elementId, sheetId) => { setView('board'); board.select(sheetId); setFocus({ elementId, nonce: Date.now() }) }} />
             // A view not open yet is its object alone, centred; 「还没开放」 is the container's name for screen readers, never visible text
             : <div className="studio-later" role="img" aria-label={S.notOpen}>
@@ -304,7 +319,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
     {topic && <Materials api={api} topicId={topic.id} items={materials.items} error={materials.error} activeId={reading?.target.scope === 'library' ? reading.target.path : null}
       loaded={materials.loaded} collapsed={panes.right} onToggle={() => flip('right')}
       onOpen={item => openMaterial(item)} onChanged={materials.refresh}
-      readings={readings.items.map(reading => reading.itemId)} readingBusy={busyFor(null)} onReading={writeReading} />}
+      readings={readings.items.map(reading => reading.itemId)} readingBusy={busyFor(null)} onReading={writeReading} visuals={visuals.items.map(visual => visual.itemId)} onVisual={makeVisual} />}
     {topic && <Sprite api={api} topic={topic} identity={identity} feed={feed} sessions={sessions} onSessions={editSessions} onIdentity={setIdentity} onActivity={activity}
       onOpenFile={target => setReading({ target })} onFocusBlock={onFocusBlock} onBoard={onBoard} onSettings={() => setSettingsOpen(true)} onDocked={setDocked} onFigure={setFigure} onShown={setChatShown} reveal={reveal} summon={summon} />}
     {settingsOpen && <Settings api={api} appearance={appearance} onClose={() => setSettingsOpen(false)} />}

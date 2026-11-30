@@ -23,6 +23,7 @@
     "@mastra/libsql": "1.31.1",
     "@mastra/memory": "1.41.2",
     "@mastra/observability": "1.24.2",
+    "acorn": "8.19.0",
     "hono": "4.13.8",
     "saxes": "6.0.0",
     "unpdf": "1.6.2",

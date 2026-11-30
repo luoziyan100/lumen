@@ -18,7 +18,7 @@ import { SKILL_LIMITS, readSkillFile, readSkillFolder } from '../electron/skills
 import { CSP, WidgetScripts, appFile, cspFor, externalUrl, isAppUrl, widgetResponse } from '../electron/protocols.ts'
 import { nativeText, nativeTextIn, parseLocale, setLocale } from '../electron/locale.ts'
 
-const TAURI_CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self'"
+const TAURI_CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self' lumenvisual:"
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `lumen-el-${name}-`)))
 
 test('root choice: default ~/.lumen-studio wakes only com.lumen.studio; explicit roots never wake; no fallback on bad input', () => {
@@ -183,7 +183,7 @@ test('CSP equals the Tauri one; HTML adds only its own inline script hashes', ()
   assert.equal(CSP, TAURI_CSP)
   assert.equal(cspFor('<script type="module" src="/a.js"></script>'), TAURI_CSP)
   const withInline = cspFor('<script>parent.postMessage(1,"*")</script><script src="x.js"></script>')
-  assert.match(withInline, /script-src 'self' lumenwidget: 'sha256-[A-Za-z0-9+/=]+'; frame-src 'self'$/)
+  assert.match(withInline, /script-src 'self' lumenwidget: 'sha256-[A-Za-z0-9+/=]+'; frame-src 'self' lumenvisual:$/)
   assert.ok(!/unsafe-inline'[^;]*lumenwidget|script-src[^;]*unsafe-(inline|eval)/.test(withInline))
 })
 

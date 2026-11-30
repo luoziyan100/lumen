@@ -63,6 +63,13 @@ export const zh: Messages = {
       erased: (count, reasons) => `AI 擦了 ${count} 笔：${reasons.join('；')}`, restoreErased: '恢复', keepErased: '知道了',
       newSheet: '新开一张白板', drawing: 'AI 正在画', updating: 'AI 正在改白板',
     },
+    visual: {
+      make: '做可视化', open: '打开可视化',
+      busy: 'AI 还在这段对话里运行或在等你回应——等它结束或停下，再做可视化。',
+      basis: '依据', basisHint: '显出每个数字和标签的来路', rollback: '回到上一版', rollbackHint: '换回上一版可视化；再点一次回到这一版',
+      frame: (title: string) => `可视化：${title}`, empty: '这篇还没有可视化',
+      failed: '这件可视化没能运行起来', fix: '请 AI 修正', hung: '这一版卡住了', openAnyway: '仍然打开',
+    },
     reading: {
       write: '写解读', open: '打开解读',
       busy: 'AI 还在这段对话里运行或在等你回应——等它结束或停下，再写解读。',
@@ -172,7 +179,7 @@ export const zh: Messages = {
     toolNames: {
       search_papers: '检索文献', openalex_search: '检索文献', web_search: '网页搜索', search_web: '网页搜索', extract_pdf: '读取 PDF',
       fetch_url: '抓取网页', read_url: '抓取网页', web_fetch: '抓取网页', board_view: '看白板', board_draw: '在白板上画', board_update: '改白板',
-      board_erase: '擦白板', board_look: '看白板画面', reading_view: '看解读', reading_write: '写解读', reading_insert: '补一块进解读', reading_patch: '改解读', reading_step: '留半步', concept_view: '查看概念', concept_write: '登记概念', write_file: '写入文件', edit_file: '编辑文件', read_file: '读取文件', list_materials: '查看材料',
+      board_erase: '擦白板', board_look: '看白板画面', reading_view: '看解读', reading_write: '写解读', reading_insert: '补一块进解读', reading_patch: '改解读', reading_step: '留半步', concept_view: '查看概念', concept_write: '登记概念', visual_guide: '看可视化手册', visual_write: '做可视化', visual_look: '看可视化画面', write_file: '写入文件', edit_file: '编辑文件', read_file: '读取文件', list_materials: '查看材料',
       read_material: '阅读材料', list_files: '浏览工作区', list_dir: '列目录', grep: '检索内文', glob: '查找文件', run_code: '运行代码',
       execute_command: '执行命令', todo_write: '更新进度', update_plan: '更新进度', ask_user: '询问用户', spawn_subagent: '子代理',
       wait_subagents: '等待子代理', get_subagent_output: '读子代理结果', kill_subagent: '中止子代理', look_at_image: '查看图像',
@@ -379,6 +386,8 @@ export const zh: Messages = {
     'reading.page_not_applicable': (p: P) => `第 ${p.paragraph} 段写了页码，但这份材料没有页码。`, 'reading.page_out_of_range': (p: P) => `第 ${p.paragraph} 段写的是第 ${p.page} 页，原文只有 ${p.pages} 页。`,
     'concept.not_found': '这个概念已经不在了', 'concept.name_taken': (p: P) => `「${p.name}」已经是另一个概念的名字`,
     'concept.name_empty': '概念的名字不能为空', 'concept.invalid': '概念图没有接受这次修改',
+    'visual.not_found': '这篇还没有可视化', 'visual.invalid': '可视化没有接受这次修改', 'visual.no_previous': '这件可视化只有一版，没有上一版可以回去',
+    'visual.version_stale': '可视化已经换了一版，刷新后再试', 'visual.bet_invalid': '这次押注的形式和题目对不上',
     'concept.merge_cycle': (p: P) => `合并后「建立在」会绕成一个圈：${p.cycle}`,
     'files.not_local': '当前文件没有本机位置', 'files.not_found': '文件不存在或不在可访问的工作区内',
     'agents.role_not_found': '角色不存在', 'agents.invalid_request': '角色请求无效',

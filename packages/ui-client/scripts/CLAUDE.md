@@ -2,6 +2,7 @@
 > L2 | Parent: ../CLAUDE.md
 
 - `vite-widget-receiver.ts`: the standalone widget document entry, shared by dev and build.
+- `vite-visual-kit.ts`: the browser half of the visual origin. The dev server answers `/visual-receiver.html` and `/visual-kit/*` with `Access-Control-Allow-Origin: *` (dev only: the page is an opaque origin, so its module imports are CORS requests); the build copies only the three libraries' exact vendored files into `dist/visual-kit/vendor/`. The shell half is `src-tauri/src/visual.rs`.
 - `check-theme-celadon.mjs`: the static contract check of the existing theme token bridge.
 - `check-cjk-literals.mjs`: i18n I5 gate run by `npm run check:i18n` (and root `verify`): a TypeScript AST scan of `src/**/*.{ts,tsx}` string literals, template text and JSX text; any CJK character outside `src/i18n/locales/` fails with file:line. Comments are not scanned.
 - `sprite/`: isolated services, browser assertions and the naming audit, for acceptance only. The Tauri-only native sprite tooling (Swift driver, native assert, debug trace) left with the Tauri shell on 2026-11-30.

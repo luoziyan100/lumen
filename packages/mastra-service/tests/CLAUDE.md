@@ -14,6 +14,9 @@ P0 预注册：工具结果必须进入下一轮模型请求；两个会话不�
 
 - `background.test.ts`：原生后台子代理的单子取消与父运行独立性。
 - `persona.test.ts`：完整应用主 Agent 实际 system 提示包含完整画图规则与共画白板信念/白板工具（AI 判断画什么、用户正看着的地方就是桌面、擦了用户的笔画要说清且一键可恢复；supersede、容量与 blockIds 等旧区块规则不再出现），与界面主题颜色裁决镜像。另锁半步信念与 `reading_step` 工具名（2026-11-26），以及概念图信念与 `concept_view`/`concept_write` 两行、「第一节要快」原句不动（2026-11-29）。
+- `studio/visuals.test.ts`（2026-11-29）：可视化端到端（真实 Controller、run_code、catalog.sqlite、HTTP）：手册 ≤10KB 且范例过静态检查；来路记的是写它的那次运行；三件工具只给主 Agent、类别 read/edit/read；16 种静态拒绝各一次（含 calc 的 check 写成函数、清空元素时删了元素自己的死循环），表不变、信息写明下一步；答案封存到押注，同一题第二次押得第一次的结论；回退在两版间翻转，新写只留它和之前显示的那版；桌面的 look 到达 visual_look，PNG 只随下一次请求一次；vision 为 off 时同一个 look 不挂图、任何请求都不带 PNG，工具说明只有自检报告；未认证 401；随资料与主题级联。persona.test 另锁「做可视化」信念与三行工具。保险丝（2026-11-30）：库里存原页、GET 给插桩副本；open 记「正在打开」，没清掉的记号下次答 hung 并转为 hung，force 照常运行，opened 只清「正在打开」，新写删掉被丢弃版本的记号，visual_look 带 hung，open/opened 未认证 401。
+- `studio/visual-guard.test.ts`（2026-11-30）：循环护栏单测（node:vm 跑插桩后的页面脚本与护栏运行时）：五种循环在约 1 秒被打断，报原页的行列与所在函数；百万步的有限循环跑完，嵌套、标签、break/continue/return 插桩前后结果一致；带 await 跑 3 秒、计时器每 2 秒一次（后台节流）的循环都不打断；原页不改；acorn 解析不了的脚本报页内行号，静态检查以 parse 拒收。
+- `studio/visual-colors.test.ts`（2026-11-30）：颜色规则单测：十六进制、rgb/hsl 等颜色函数、CSS 颜色名在 <style>、style 属性、SVG 颜色属性和脚本里的每种样式写入处都拒收，拒收写明行号与该用的变量（canvas 指 stage.color，kit 参数指主题名）；kit 参数里的主题名、transparent/currentColor/inherit、不带写死后备值的 var()、url(#…)、选择器、注释与 data 属性都放行。
 - `permissions.test.ts`：完整应用主 Agent 实际请求中的每个工具都有权限类别或单独放行，防止漏登记触发人工审批。
 - `tool-pairing.test.ts`：并行后台委派后持久历史与下一轮实际请求的 toolCallId 唯一且配对；裸 Agent、纯原生 Controller 与完整应用均验证（1.67.0 重复 id 缺陷已随 1.82.0 关闭，1.85.0 复核仍通过）；子专家 workspace 元数据进入父线程为 todo 子用例（台账 F2，1.85.0 仍复现）。
 
