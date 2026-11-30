@@ -62,7 +62,7 @@ npm run launchd:install -w @lumen/mastra-service -- \
 npm run desktop:build -w packages/ui-client
 ```
 
-安装产物位置以构建日志为准（`…/bundle/macos/Lumen.app`）。当前桌面仍需要本机 Node 与项目目录，不是自带运行时、公证签名的独立安装包。
+安装产物在 `packages/ui-client/target/desktop/mac-arm64/Lumen.app`。当前桌面仍需要本机 Node 与项目目录，不是自带运行时、公证签名的独立安装包。
 
 新数据根可用 `start.ts --data-root <新根> --settings <旧根>/settings.json` 一次性导入模型档案（只允许导入到未初始化的根，旧根只读）。预览部署使用独立 label（`com.lumen.studio.preview`）与数据根，不与正式服务共享数据库。详见 `packages/mastra-service/scripts/CLAUDE.md`。
 
