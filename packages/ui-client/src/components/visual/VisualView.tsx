@@ -1,15 +1,22 @@
 /**
  * [INPUT]: frame.ts (receiver url, page document, theme css), the visual routes of mastra/data/visuals.ts (bets and looks), useVisuals' state, Kumo Button and Switch, the studio's DeskObject (the lamp),
- *          Tauri's visual_snapshot command (src-tauri/src/visual.rs), i18n `studio.visual`; the page talks through the kit's lumen:* messages (public/visual-kit/stage.js)
+ *          Tauri's visual_snapshot command (src-tauri/src/visual.rs), i18n `studio.visual` and MODEL_TEXT (visualFix, visualHung); the page talks through the kit's lumen:* messages (public/visual-kit/stage.js)
  * [OUTPUT]: VisualView: the centre's Visuals view. No visual for the shown paper → the lamp alone (role=img, the name for screen readers only). Otherwise a slim bar (依据 switch, 回到上一版 when
- *           there is one) over the page's sandboxed iframe, which fills the stage; one quiet failure line with 「请 AI 修正」 when the page throws or never finishes drawing
+ *           there is one) over the page's sandboxed iframe, which fills the stage; one quiet failure line with 「请 AI 修正」 when the page throws or never finishes drawing;
+ *           in place of the page, one line 「这一版卡住了」 with 回到上一版 (when there is one), 请 AI 修正 and 仍然打开 when the breaker says the version hung
  * [POS]: the host side of the stage, the Lumen twin of the stage's host.js: the only judge-keeper and state-keeper of a visual page. It sends the page its document (diagnostics, import map,
  *        theme, kit css) through the receiver, answers hello with saved state, bets, theme, the 依据 switch, the data files and whether to audit; persists page state per visual version in localStorage;
  *        sends a bet to the service and hands the reveal back; lands 原文 through the reading's split reader; follows the app's light/dark. Each version is audited once per app: init asks the
  *        page for the kit self-check (public/visual-kit/audit.js) until a look is posted, and the look carries the on-screen PNG when the iframe is fully in view inside the Tauri shell (else none),
  *        the kit's report and the diagnostics it saw, for visual_look. A page that never finishes drawing is looked at too: the report is { failed, errors: [the first diagnostic] }, so
- *        visual_look tells the model its page is broken instead of that the view is closed. Messages are taken
- *        only from its own iframe. A new version or a theme change mounts a fresh document; nothing runs twice in one document
+ *        visual_look tells the model its page is broken instead of that the view is closed. A loop the service's guard breaks off (lumen:diag with source loop, the reason naming the line
+ *        of the original page) is looked at at once, audited version or not, before or after drawing, once per document; a failure look still goes out without a PNG when the
+ *        person left the view before the snapshot. Messages are taken
+ *        only from its own iframe. A new version or a theme change mounts a fresh document; nothing runs twice in one document.
+ *        The breaker: before the page document is sent, the service marks the version opening (POST …/open, all breaker calls in one serial chain so a remount cannot reorder them);
+ *        the mark goes when the page answers (rendered or any look) or the stage unmounts. A frozen or killed app never clears it, so the next open answers hung: the page is not run,
+ *        the line shows, and the open that found the hang posts one look { failed, hung, errors: [visualHung] }. 仍然打开 forces this version for this view; a hang after that is caught again.
+ *        The mark lives in the service, not in the WebView's storage, so it survives a renderer that froze before it could write and a change of shell
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { useEffect, useRef, useState } from 'react'
@@ -19,7 +26,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { useT } from '../../i18n/index.ts'
 import { MODEL_TEXT } from '../../i18n/locales/model.ts'
 import type { LumenApi } from '../../mastra/data/client.ts'
-import { placeBet, postVisualLook, type Visual, type VisualBet } from '../../mastra/data/visuals.ts'
+import { openVisual, placeBet, postVisualLook, visualOpened, type Visual, type VisualBet, type VisualOpen } from '../../mastra/data/visuals.ts'
 import { DeskObject } from '../../mastra/studio/objects/DeskObject'
 import { pageDocument, receiverUrl, visualOrigin, visualThemeCss, type VisualTheme } from './frame.ts'
 import type { VisualsState } from './useVisuals.ts'
@@ -30,6 +37,12 @@ const RENDER_MS = 15_000, SETTLE_MS = 900
 
 const stateKey = (visual: Visual) => `lumen.visual.state:${visual.id}:${visual.version}`
 const auditKey = (visual: Visual) => `lumen.visual.audited:${visual.id}:${visual.version}`
+let breaker: Promise<unknown> = Promise.resolve()
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const next = breaker.then(task, task)
+  breaker = next.catch(() => {})
+  return next
+}
 function audited(visual: Visual) {
   try { return localStorage.getItem(auditKey(visual)) === '1' } catch { return false }
 }
@@ -62,10 +75,11 @@ async function snapshot(frame: HTMLIFrameElement): Promise<string | null> {
   return png ? `data:image/png;base64,${png}` : null
 }
 
-function Stage({ api, topicId, visual, theme, basis, onOpenSource, onFailed }: {
-  api: LumenApi; topicId: string; visual: Visual; theme: VisualTheme; basis: boolean
+function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFailed, onHung }: {
+  api: LumenApi; topicId: string; visual: Visual; theme: VisualTheme; basis: boolean; force: boolean
   onOpenSource: (itemId: string, page?: number) => void
   onFailed: (message: string | null) => void
+  onHung: (key: string) => void
 }) {
   const S = useT().studio.visual
   const frame = useRef<HTMLIFrameElement>(null)
@@ -77,7 +91,21 @@ function Stage({ api, topicId, visual, theme, basis, onOpenSource, onFailed }: {
 
   useEffect(() => {
     const visual = shown.current, origin = visualOrigin(), diagnostics: string[] = []
-    let looked = false, rendered = false
+    let looked = false, rendered = false, broke = false, cleared = false
+    const gate: Promise<VisualOpen> = serial(() => openVisual(api, topicId, visual.itemId, { version: visual.version, force }))
+      .catch(() => ({ run: true, hung: false, first: false }))
+    void gate.then(open => {
+      if (open.run) return
+      clearTimeout(stall)
+      onHung(`${visual.id}:${visual.version}`)
+      if (open.first) void postVisualLook(api, topicId, visual.itemId, { version: visual.version, png: null, width: 1, height: 1,
+        report: { failed: true, hung: true, errors: [MODEL_TEXT.visualHung], warnings: [], theme } }).catch(() => {})
+    })
+    const clear = () => {
+      if (cleared) return
+      cleared = true
+      void serial(async () => { if ((await gate).run) await visualOpened(api, topicId, visual.itemId, visual.version) }).catch(() => {})
+    }
     const audit = !audited(visual)
     const post = (type: string, body: Record<string, unknown> = {}) => frame.current?.contentWindow?.postMessage({ type, ...body }, '*')
     const stall = window.setTimeout(() => {
@@ -87,31 +115,44 @@ function Stage({ api, topicId, visual, theme, basis, onOpenSource, onFailed }: {
       void look({ failed: true, errors: [reason], warnings: [] })
     }, RENDER_MS)
     onFailed(null)
+    function broken(reason: string) {
+      if (broke) return
+      broke = rendered = looked = true
+      onFailed(reason)
+      void send({ failed: true, errors: [reason], warnings: [] })
+    }
     async function look(report: Record<string, unknown>) {
       if (!audit || looked || !frame.current) return
       looked = true
+      await send(report)
+    }
+    async function send(report: Record<string, unknown>) {
+      clear()
+      const first = frame.current?.getBoundingClientRect()
       await new Promise(resolve => setTimeout(resolve, SETTLE_MS))
       const target = frame.current
-      if (!target) return
-      const rect = target.getBoundingClientRect()
-      const png = await snapshot(target)
-      await postVisualLook(api, topicId, visual.itemId, { version: visual.version, png, width: Math.round(rect.width), height: Math.round(rect.height),
+      if (!target && !report.failed) return
+      const rect = target?.getBoundingClientRect() ?? first
+      const png = target ? await snapshot(target) : null
+      await postVisualLook(api, topicId, visual.itemId, { version: visual.version, png, width: Math.max(1, Math.round(rect?.width ?? 1)), height: Math.max(1, Math.round(rect?.height ?? 1)),
         report: { ...report, diagnostics, theme } }).then(() => markAudited(visual), () => {})
     }
     async function onMessage(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow) return
       const data = (event.data ?? {}) as Record<string, unknown>
       const type = typeof data.type === 'string' ? data.type : ''
-      if (type === 'lumen-visual:receiver') post('lumen-visual:page', { html: pageDocument(visual.html, { origin, theme }) })
+      if (type === 'lumen-visual:receiver') void gate.then(open => { if (open.run) post('lumen-visual:page', { html: pageDocument(visual.html, { origin, theme }) }) })
       else if (type === 'lumen:hello') post('lumen:init', { state: loadState(visual), predictions: bets.current, theme, css: visualThemeCss(theme), basis: basisRef.current, files: visual.files, audit })
       else if (type === 'lumen:state') saveState(visual, data.state)
       else if (type === 'lumen:goto') jump.current(visual.itemId, typeof data.page === 'number' ? data.page : undefined)
       else if (type === 'lumen:diag') {
         const line = `${String(data.kind)}: ${String(data.message ?? '')}${data.source ? ` (${String(data.source)})` : ''}`
         if (data.kind !== 'request') diagnostics.push(line.slice(0, 400))
-        if (data.kind === 'error') onFailed(line.slice(0, 400))
+        if (data.kind === 'error' && data.source === 'loop') broken(line.slice(0, 400))
+        else if (data.kind === 'error') onFailed(line.slice(0, 400))
       } else if (type === 'lumen:rendered') {
         rendered = true
+        clear()
         if (data.report && typeof data.report === 'object') void look(data.report as Record<string, unknown>)
       } else if (type === 'lumen:bet') {
         const id = String(data.id ?? '')
@@ -123,8 +164,8 @@ function Stage({ api, topicId, visual, theme, basis, onOpenSource, onFailed }: {
       }
     }
     window.addEventListener('message', onMessage)
-    return () => { window.removeEventListener('message', onMessage); clearTimeout(stall) }
-  }, [api, topicId, visual.id, visual.version, theme, onFailed])
+    return () => { window.removeEventListener('message', onMessage); clearTimeout(stall); clear() }
+  }, [api, topicId, visual.id, visual.version, theme, force, onFailed, onHung])
 
   return <iframe ref={frame} className="visual-frame" title={S.frame(visual.title)} sandbox="allow-scripts" src={receiverUrl()} />
 }
@@ -142,6 +183,9 @@ export function VisualView({ api, topicId, state, onOpenSource, onSay }: {
   const [failure, setFailure] = useState<string | null>(null), [note, setNote] = useState('')
   const visual = state.visual
   const onFailed = useRef((message: string | null) => setFailure(message)).current
+  const [hung, setHung] = useState<string | null>(null), [forced, setForced] = useState<string | null>(null)
+  const key = visual ? `${visual.id}:${visual.version}` : ''
+  const onHung = useRef((which: string) => setHung(which)).current
   if (!visual) return <div className="studio-later" role="img" aria-label={S.empty}><DeskObject slot="visual" className="studio-later-object" /></div>
   function flipBasis(on: boolean) {
     setBasis(on)
@@ -159,7 +203,14 @@ export function VisualView({ api, topicId, state, onOpenSource, onSay }: {
         {visual.previous !== null && <Button variant="ghost" size="sm" title={S.rollbackHint} onClick={() => void state.rollback().then(message => setNote(message ?? ''))}>{S.rollback}</Button>}
       </span>
     </div>
-    <Stage key={`${visual.id}:${visual.version}:${theme}`} api={api} topicId={topicId} visual={visual} theme={theme} basis={basis} onOpenSource={onOpenSource} onFailed={onFailed} />
+    {hung === key && forced !== key
+      ? <div className="visual-hung" role="status">
+        <span>{S.hung}</span>
+        {visual.previous !== null && <Button variant="secondary" size="sm" onClick={() => void state.rollback().then(message => setNote(message ?? ''))}>{S.rollback}</Button>}
+        <Button variant="secondary" size="sm" onClick={() => void onSay(MODEL_TEXT.visualFix(visual.title, visual.version, MODEL_TEXT.visualHung, visual.itemId)).then(message => setNote(message ?? ''))}>{S.fix}</Button>
+        <Button variant="ghost" size="sm" onClick={() => { setForced(key); setHung(null) }}>{S.openAnyway}</Button>
+      </div>
+      : <Stage key={`${key}:${theme}`} api={api} topicId={topicId} visual={visual} theme={theme} basis={basis} force={forced === key} onOpenSource={onOpenSource} onFailed={onFailed} onHung={onHung} />}
     {failure !== null && <div className="visual-failed" role="status" title={failure}>
       <span>{S.failed}</span>
       <Button variant="secondary" size="sm" onClick={() => void fix()}>{S.fix}</Button>

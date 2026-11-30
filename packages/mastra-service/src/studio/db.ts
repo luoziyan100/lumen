@@ -3,7 +3,7 @@
  * [OUTPUT]: openStudioDb: catalog.sqlite tables for topics/library/references/sheets/blocks/versions, the user's selected sheet (sheet_selection) and each run's write target (run_targets),
  *           the co-drawn canvas (elements, files, pending AI ops, erasures, snapshots, viewports, the latest glance; blocks/sheet_versions are kept but no longer written),
  *           the sediment tables (entries/revisions/evidence links/offers/per-sheet invites), the global speech_habits, the readings/reading_sections pair with each reading's half-step (reading_steps: one row per reading, the latest replaces, dismissal stamps dismissed_at and keeps the row, answer_at is JSON {page} or {blockId}), the usage_events measurement rows (kind open/first_action, topic, time; never text), reading_opens (which reading the user opened, when; the concept map's 「读过」) and reading_asks (an accepted reading question: which reading, which block when it has one, when; never its text; the concept map's 「问过」), both kept apart from usage_events so that baseline stays untouched,
- *           the visuals (visuals: one per topic and library item pointing at the shown version; visual_versions keeps that one and the one before the last write, html, data files with provenance, questions and sealed answers; visual_bets: the user's bets, one per version and question; visual_looks: the app's latest look at one version), all cascading from the topic and the library item,
+ *           the visuals (visuals: one per topic and library item pointing at the shown version; visual_versions keeps that one and the one before the last write, html, data files with provenance, questions and sealed answers; visual_bets: the user's bets, one per version and question; visual_looks: the app's latest look at one version; visual_opens: the breaker's opening or hung mark per version), all cascading from the topic and the library item,
  *           the global concept map (concepts with name_by, concept_names: every normalized name and alias, globally unique, dying with its concept; concept_mentions cascading from the topic and the library item, with introduced (1 the paper introduced the concept, 0 it only used it, NULL not said; added on demand); concept_edges cascading from both ends; concept_tombstones: names the user deleted) and the R20 pending_deletions journal — all additive, no legacy column migrations; older libraries get
  *           missing columns on demand (only on this service-start path)
  *           schema=false only opens, never creates or adds columns, and refuses an incomplete schema (for data-only tools like backfill); schemaGaps; transaction: a synchronous immediate transaction
@@ -209,6 +209,13 @@ CREATE TABLE IF NOT EXISTS visual_bets (
 CREATE TABLE IF NOT EXISTS visual_looks (
   visual_id TEXT PRIMARY KEY REFERENCES visuals(id) ON DELETE CASCADE, version INTEGER NOT NULL,
   png BLOB, width INTEGER NOT NULL, height INTEGER NOT NULL, report TEXT NOT NULL, updated_at TEXT NOT NULL
+) STRICT;
+-- The breaker (2026-11-30): the app marks a version opening before it runs it and clears the mark when the page answers; a mark still there at the next open means the app froze
+-- or was killed on that version, so it becomes hung and the app does not run it again until the user says so. Kept per version; a write drops the marks of versions it drops.
+CREATE TABLE IF NOT EXISTS visual_opens (
+  visual_id TEXT NOT NULL REFERENCES visuals(id) ON DELETE CASCADE, version INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('opening','hung')), at TEXT NOT NULL,
+  PRIMARY KEY (visual_id, version)
 ) STRICT;
 -- R20 deletion journal: written before anything is removed, deleted last; task_id '' is the whole topic. No foreign key: the row outlives the topic row by one statement
 CREATE TABLE IF NOT EXISTS pending_deletions (

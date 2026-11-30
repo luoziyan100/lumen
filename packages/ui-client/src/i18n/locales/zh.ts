@@ -68,7 +68,7 @@ export const zh: Messages = {
       busy: 'AI 还在这段对话里运行或在等你回应——等它结束或停下，再做可视化。',
       basis: '依据', basisHint: '显出每个数字和标签的来路', rollback: '回到上一版', rollbackHint: '换回上一版可视化；再点一次回到这一版',
       frame: (title: string) => `可视化：${title}`, empty: '这篇还没有可视化',
-      failed: '这件可视化没能运行起来', fix: '请 AI 修正',
+      failed: '这件可视化没能运行起来', fix: '请 AI 修正', hung: '这一版卡住了', openAnyway: '仍然打开',
     },
     reading: {
       write: '写解读', open: '打开解读',

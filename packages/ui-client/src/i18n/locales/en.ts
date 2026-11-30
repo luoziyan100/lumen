@@ -72,7 +72,7 @@ export const en = {
       busy: 'The AI is still running in this conversation or waiting for you. Wait for it to finish, or stop it, then make a visual.',
       basis: 'Sources', basisHint: 'Show where every number and label comes from', rollback: 'Previous version', rollbackHint: 'Switch back to the previous visual; click again to return to this one',
       frame: (title: string) => `Visual: ${title}`, empty: 'No visual for this paper yet',
-      failed: "This visual didn't start", fix: 'Ask AI to fix',
+      failed: "This visual didn't start", fix: 'Ask AI to fix', hung: 'This version froze', openAnyway: 'Open anyway',
     },
     reading: {
       write: 'Write a reading', open: 'Open reading',

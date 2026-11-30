@@ -1,16 +1,17 @@
 /**
  * [INPUT]: LumenApi's authenticated request and headers (client.ts); the catalog's requestFailed text (i18n); the visual shapes of mastra-service studio/visual-types.ts
  * [OUTPUT]: the visual routes as functions over one LumenApi: visualList (which materials have a visual; an older service reads as none), visualVersion (one visual by ETag:
- *           unchanged answers visual=null, none yet answers missing), placeBet (the verdict and reveal of one guess), rollbackVisual, postVisualLook (the app's PNG and self-check report);
- *           re-exports Visual, VisualBet, VisualSummary
- * [POS]: the visual's part of the data layer, kept beside client.ts instead of inside it so the visual work adds a file. The person never writes a visual: bets, rollback and looks only
+ *           unchanged answers visual=null, none yet answers missing), placeBet (the verdict and reveal of one guess), rollbackVisual, postVisualLook (the app's PNG and self-check report),
+ *           openVisual / visualOpened (the breaker: ask before running a version, an older service answers run; clear the mark once the page answered);
+ *           re-exports Visual, VisualBet, VisualOpen, VisualSummary
+ * [POS]: the visual's part of the data layer, kept beside client.ts instead of inside it so the visual work adds a file. The person never writes a visual: bets, rollback, looks and the breaker's marks only
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import type { Visual, VisualBet, VisualGuess, VisualSummary } from '../../../../mastra-service/src/studio/visual-types.ts'
+import type { Visual, VisualBet, VisualGuess, VisualOpen, VisualSummary } from '../../../../mastra-service/src/studio/visual-types.ts'
 import { t } from '../../i18n/index.ts'
 import { RequestError, type LumenApi } from './client.ts'
 
-export type { Visual, VisualBet, VisualGuess, VisualSummary } from '../../../../mastra-service/src/studio/visual-types.ts'
+export type { Visual, VisualBet, VisualGuess, VisualOpen, VisualSummary } from '../../../../mastra-service/src/studio/visual-types.ts'
 
 const path = (topicId: string, itemId?: string) => `/lumen/topics/${encodeURIComponent(topicId)}/visuals${itemId ? `/${encodeURIComponent(itemId)}` : ''}`
 
@@ -37,4 +38,13 @@ export function rollbackVisual(api: LumenApi, topicId: string, itemId: string) {
 
 export function postVisualLook(api: LumenApi, topicId: string, itemId: string, body: { version: number; png: string | null; width: number; height: number; report: Record<string, unknown> }) {
   return api.request<void>(`${path(topicId, itemId)}/look`, 'POST', body)
+}
+
+export async function openVisual(api: LumenApi, topicId: string, itemId: string, body: { version: number; force?: boolean }): Promise<VisualOpen> {
+  try { return await api.request<VisualOpen>(`${path(topicId, itemId)}/open`, 'POST', body) }
+  catch (error) { if (error instanceof RequestError && error.routeMissing) return { run: true, hung: false, first: false }; throw error }
+}
+
+export function visualOpened(api: LumenApi, topicId: string, itemId: string, version: number) {
+  return api.request<void>(`${path(topicId, itemId)}/opened`, 'POST', { version })
 }

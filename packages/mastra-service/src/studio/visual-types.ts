@@ -1,7 +1,8 @@
 /**
  * [INPUT]: none
  * [OUTPUT]: the visual's shared shapes: VisualProvenance (which run_code run wrote a data file, checked by the service), VisualFile, VisualQuestion, VisualAnswerKind,
- *           VisualGuess, VisualReveal (what a bet gets back), VisualBet, Visual (one paper's visual as the desktop reads it: never the sealed answers), VisualSummary, VisualLook
+ *           VisualGuess, VisualReveal (what a bet gets back), VisualBet, Visual (one paper's visual as the desktop reads it: never the sealed answers), VisualSummary, VisualLook,
+ *           VisualOpen (the breaker's answer before the app runs a version: run it, or not because it hung last time, and whether this open is the one that found the hang)
  * [POS]: the visual half of studio/types.ts, kept apart so the visual work adds files instead of editing the shared one. Service and desktop both import it.
  *        The sealed answers have no type here on purpose: they live only inside visuals.ts and leave the service one at a time, after a bet
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -83,3 +84,5 @@ export interface VisualLook {
   report: Record<string, unknown>
   updatedAt: string
 }
+
+export interface VisualOpen { run: boolean; hung: boolean; first: boolean }

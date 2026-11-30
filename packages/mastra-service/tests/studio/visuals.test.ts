@@ -4,8 +4,9 @@
  * [OUTPUT]: evidence for the visual (2026-11-29): the guide stays under 10KB and its example passes the static check; run_code writes the data, visual_write stores a page with data files whose
  *           provenance names that run; the three tools are read/edit/read and the main agent's only; every static refusal answers once with its rule and the next step and leaves the visual tables
  *           unchanged; the answer is sealed (neither the tool result nor GET carries it) until a bet, which judges, records one row and returns the same verdict to a second bet; rollback flips between
- *           the two kept versions and a new write keeps only itself and the version shown before it; the app's look reaches visual_look and its PNG rides the next provider request once;
+ *           the two kept versions and a new write keeps only itself and the version shown before it; the store keeps the page as written while GET serves the loop-guarded copy; the app's look reaches visual_look and its PNG rides the next provider request once;
  *           with vision off the same look queues nothing, no request carries the PNG and the note says the report is all there is;
+ *           the breaker: an open the app never answered turns hung at the next open, is reported once, stays hung until forced, reaches visual_look, and leaves a new version alone;
  *           the visual routes refuse without the token; everything cascades with the material and the topic
  * [POS]: the visual's end-to-end proof on the service side; the controllable model proves mechanism only and never stands in for real-model acceptance
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -19,6 +20,7 @@ import { SPECIALIST_ROLES } from '../../src/agents/roles.ts'
 import { toolCategory } from '../../src/permissions.ts'
 import { createHttpService } from '../../src/server.ts'
 import { checkVisualHtml } from '../../src/studio/visual-check.ts'
+import { guardVisualHtml } from '../../src/studio/visual-guard.ts'
 import { VISUAL_GUIDE, VISUAL_GUIDE_EXAMPLE } from '../../src/studio/visual-guide.ts'
 import { fixtureProvider, textReply, toolReply, type ProviderRequest } from '../provider-fixture.ts'
 import { ensureTopic } from '../topic-fixture.ts'
@@ -28,7 +30,7 @@ const LINE = 'Each atom decays with a fixed probability p at every step'
 const token = 'visuals-token-at-least-24-characters'
 const headers = { Authorization: `Bearer ${token}` }
 const json = { ...headers, 'Content-Type': 'application/json' }
-const TABLES = ['visuals', 'visual_versions', 'visual_bets', 'visual_looks']
+const TABLES = ['visuals', 'visual_versions', 'visual_bets', 'visual_looks', 'visual_opens']
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
 
 const said = (request: ProviderRequest) => {
@@ -140,6 +142,9 @@ test('visual tools: write with provenance, refusals, sealing and bets, rollback,
     assert.equal(shown.files['out/decay.json'].prov.run, run)
     const text = JSON.stringify(shown)
     assert.ok(!text.includes('sealed') && !text.includes('只剩') && !text.includes('half_step'), 'GET never carries the sealed answer')
+    assert.equal(env.db.prepare('SELECT html FROM visual_versions WHERE version = 1').get()!.html, page, 'the store keeps the page as the model wrote it')
+    assert.equal(shown.html, guardVisualHtml(page), 'GET serves the loop-guarded copy')
+    assert.ok(shown.html.includes('globalThis.__lumenLoop'))
     assert.deepEqual((await (await env.http('/topics/p/visuals')).json()).items.map((item: { itemId: string }) => item.itemId), [pdf])
 
     const bet = (guess: unknown, version = 1) => env.http(`/topics/p/visuals/${pdf}/bets`, { method: 'POST', body: JSON.stringify({ version, questionId: 'half', question: '第几步剩一半？', kind: 'value', guess }) })
@@ -179,13 +184,19 @@ test('visual tools: write with provenance, refusals, sealing and bets, rollback,
     assert.equal(JSON.parse(await write({ title: '第三版' })).version, 3)
     assert.deepEqual(env.db.prepare('SELECT version FROM visual_versions ORDER BY version').all().map(row => row.version), [1, 3], 'the new one and the one shown before it')
 
-    for (const [path, method] of [['/topics/p/visuals', 'GET'], [`/topics/p/visuals/${pdf}`, 'GET'], [`/topics/p/visuals/${pdf}/bets`, 'POST'], [`/topics/p/visuals/${pdf}/rollback`, 'POST'], [`/topics/p/visuals/${pdf}/look`, 'POST']] as const)
+    for (const [path, method] of [['/topics/p/visuals', 'GET'], [`/topics/p/visuals/${pdf}`, 'GET'], [`/topics/p/visuals/${pdf}/bets`, 'POST'], [`/topics/p/visuals/${pdf}/rollback`, 'POST'], [`/topics/p/visuals/${pdf}/open`, 'POST'], [`/topics/p/visuals/${pdf}/opened`, 'POST'], [`/topics/p/visuals/${pdf}/look`, 'POST']] as const)
       assert.equal((await env.service.app.request(`/lumen${path}`, { method })).status, 401, `${method} ${path}`)
 
     const count = (table: string) => Number(env.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n)
     const other = await env.upload('other.pdf', new Uint8Array(pagedPdf([[LINE]])), 'p')
     await env.call('visual_write', { itemId: other, title: '另一件', html: page, files: [{ path: 'out/decay.json', run }], sealedFiles: [{ path: 'sealed/half.json', run }], answers: { half: VISUAL_GUIDE_EXAMPLE.answers.half } })
     assert.equal(count('visuals'), 2)
+    const otherVersion = (await (await env.http(`/topics/p/visuals/${other}`)).json()).version
+    for (const item of [pdf, other]) {
+      const version = item === pdf ? (await (await env.http(`/topics/p/visuals/${pdf}`)).json()).version : otherVersion
+      await env.http(`/topics/p/visuals/${item}/open`, { method: 'POST', body: JSON.stringify({ version }) })
+    }
+    assert.equal(count('visual_opens'), 2)
     env.db.prepare('DELETE FROM library_items WHERE id = ?').run(pdf)
     for (const table of TABLES) assert.equal(count(table), table === 'visual_bets' || table === 'visual_looks' ? 0 : 1, `${table} went with the material`)
     await env.service.application.stop('p', 'a')
@@ -210,5 +221,38 @@ test('visual_look with vision off: nothing is queued, and the note says the repo
     await env.call('visual_guide', {})
     const image = env.fixture.requests.slice(-3).some(request => request.messages.some(message => JSON.stringify(message.content).includes('iVBORw0KGgo')))
     assert.equal(image, false, 'no screenshot rides any request with vision off')
+  } finally { await env.close() }
+})
+
+test('the breaker: an open never answered turns hung, stays hung until forced, tells visual_look, and spares other versions', { timeout: 120000 }, async () => {
+  const env = await environment()
+  try {
+    const pdf = await env.upload('decay.pdf', new Uint8Array(pagedPdf([[LINE]])), 'p')
+    const run = JSON.parse(await env.call('run_code', { language: 'node', code: DATA })).runPath as string
+    const write = () => env.call('visual_write', { itemId: pdf, title: '半衰期', html: page, files: [{ path: 'out/decay.json', run }], sealedFiles: [{ path: 'sealed/half.json', run }],
+      answers: { half: { ...VISUAL_GUIDE_EXAMPLE.answers.half, secrets: ['half_step'] } } })
+    assert.equal(JSON.parse(await write()).version, 1)
+    const open = async (version: number, force?: boolean) => (await env.http(`/topics/p/visuals/${pdf}/open`, { method: 'POST', body: JSON.stringify(force ? { version, force } : { version }) })).json()
+    const opened = async (version: number) => (await env.http(`/topics/p/visuals/${pdf}/opened`, { method: 'POST', body: JSON.stringify({ version }) })).status
+    assert.deepEqual(await open(1), { run: true, hung: false, first: false })
+    assert.equal(await opened(1), 204)
+    assert.deepEqual(await open(1), { run: true, hung: false, first: false }, 'an answered open leaves no mark')
+    assert.deepEqual(await open(1), { run: false, hung: true, first: true }, 'the mark the app never cleared means it froze on this version')
+    assert.deepEqual(await open(1), { run: false, hung: true, first: false }, 'the hang is reported once')
+    assert.equal(await opened(1), 204)
+    assert.deepEqual(await open(1), { run: false, hung: true, first: false }, 'opened clears an opening mark, never a hang')
+    await env.http(`/topics/p/visuals/${pdf}/look`, { method: 'POST', body: JSON.stringify({ version: 1, png: null, width: 900, height: 620, report: { failed: true, hung: true, errors: ['这一版上次没交回就被中断'], warnings: [] } }) })
+    const looked = JSON.parse(await env.call('visual_look', { itemId: pdf }))
+    assert.equal(looked.hung, true)
+    assert.equal(looked.report.hung, true)
+    assert.match(looked.note, /没交回就被中断/)
+    assert.deepEqual(await open(1, true), { run: true, hung: false, first: false }, 'open anyway runs it')
+    assert.deepEqual(await open(1), { run: false, hung: true, first: true }, 'frozen again after open anyway: caught again')
+    assert.equal(JSON.parse(await write()).version, 2)
+    assert.deepEqual(await open(2), { run: true, hung: false, first: false }, 'a new version is not touched by the old mark')
+    assert.equal((await env.http(`/topics/p/visuals/${pdf}/open`, { method: 'POST', body: JSON.stringify({ version: 1 }) })).status, 409, 'only the shown version opens')
+    assert.deepEqual(await (await env.http(`/topics/p/visuals/${pdf}/rollback`, { method: 'POST' })).json(), { version: 1 })
+    assert.deepEqual(await open(1), { run: false, hung: true, first: false }, 'rolling back to the hung version still finds it hung')
+    assert.equal(JSON.parse(await env.call('visual_look', { itemId: pdf })).hung, true)
   } finally { await env.close() }
 })

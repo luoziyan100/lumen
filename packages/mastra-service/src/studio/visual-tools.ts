@@ -4,7 +4,7 @@
  *          and whether the call's model looks at images (the session model's vision setting)
  * [OUTPUT]: createVisualTools → { tools, processor }: visual_guide (read: the handbook), visual_write (edit: one paper's visual, replacing the shown version and keeping the one before),
  *           visual_look (read: waits for the app's look at the shown version and returns the kit's self-check report; with vision the screenshot rides the next request, with vision off
- *           nothing is queued and the note says the report is all there is);
+ *           nothing is queued and the note says the report is all there is; a version the breaker marked hung says so, hung: true, and the note names the freeze);
  *           the processor puts that screenshot into the conversation's next provider request once, as one user file part; chainProcessors (two request processors as one, the glance first)
  * [POS]: the AI's only way to make a visual (main agent only). The service checks what would break a promise: the material is this topic's (R15), every data file was written by the run_code run
  *        it names (the file changed between the run's script and its log), every literal pin and every pinned answer quotes its page, every answer's `from` resolves, and the page passes
@@ -198,8 +198,10 @@ export function createVisualTools(studio: Studio, access: Access, writer: BoardW
           if (look && look.version === visual.version) {
             const shown = !!look.png && sees(context)
             if (shown && threadId) pending.set(threadId, { topicId, itemId, version: look.version })
-            return { seen: true, version: look.version, size: `${look.width}×${look.height}`, report: look.report,
-              note: shown ? '截图在下一步可见：先看图，再对照报告决定改什么'
+            const hung = studio.visuals.hung(topicId, itemId)
+            return { seen: true, version: look.version, size: `${look.width}×${look.height}`, report: look.report, ...(hung ? { hung } : {}),
+              note: hung ? '这一版上次打开时没交回就被中断（应用被冻住或被强制退出），桌面不再自动运行它；查死循环或长时间的同步计算，改好写新的一版'
+                : shown ? '截图在下一步可见：先看图，再对照报告决定改什么'
                 : look.png ? '这次只有自检报告，没有截图（当前模型不看图）；按自检报告决定改什么' : '这次只有自检报告，没有截图（不在桌面壳里）' }
           }
           if (Date.now() >= end || signal?.aborted) return { seen: false, version: visual.version, note: '拿不到画面：用户没开着「可视化」视图，或页面没调 stage.rendered()。在对话里请用户打开它，别凭想象交付' }

@@ -2,7 +2,8 @@
  * [INPUT]: studio/db's connection and transaction, studio/errors's StudioError, the visual shapes of studio/visual-types
  * [OUTPUT]: VisualStore: write (a new version becomes the shown one; only it and the version shown before it stay), view (the shown version without its sealed answers,
  *           with the user's bets on that version), list, rollback (flip to the other kept version), bet (judge one guess against the sealed answer, record it once, hand back the reveal),
- *           recordLook / look (the app's latest look at one version); judge and fill (the stage host's rules, kept here so the answer never leaves before a bet);
+ *           recordLook / look (the app's latest look at one version); open / opened / hung (the breaker: open marks the shown version opening before the app runs it, and a mark the app never
+ *           cleared turns hung at the next open so the app does not run that version again unless forced; opened clears an opening mark once the page answered); judge and fill (the stage host's rules, kept here so the answer never leaves before a bet);
  *           SealedAnswer, VISUAL_LIMITS
  * [POS]: the only store of visuals. visual_write (the AI) is the only writer of versions; the user's HTTP only bets, rolls back and reports looks. A bet is final for that version and question:
  *        a second bet returns the first verdict, so the reveal cannot be fished for. Everything cascades from the topic and the library item. What the page shows and how is the model's call
@@ -12,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { transaction } from './db.ts'
 import { StudioError } from './errors.ts'
-import type { Visual, VisualAnswerKind, VisualBet, VisualFile, VisualGuess, VisualLook, VisualQuestion, VisualReveal, VisualSummary } from './visual-types.ts'
+import type { Visual, VisualAnswerKind, VisualBet, VisualFile, VisualGuess, VisualLook, VisualOpen, VisualQuestion, VisualReveal, VisualSummary } from './visual-types.ts'
 
 export const VISUAL_LIMITS = { html: 256 * 1024, file: 512 * 1024, files: 2 * 1024 * 1024, fileCount: 16, questions: 6, title: 80, curvePoints: 200, report: 64 * 1024, png: 4 * 1024 * 1024 } as const
 
@@ -98,6 +99,7 @@ export class VisualStore {
         JSON.stringify(input.sealed), origin.threadId, origin.runId, now)
       this.db.prepare('DELETE FROM visual_versions WHERE visual_id = ? AND version NOT IN (?, ?)').run(current.id, version, current.version)
       this.db.prepare('DELETE FROM visual_bets WHERE visual_id = ? AND version NOT IN (?, ?)').run(current.id, version, current.version)
+      this.db.prepare('DELETE FROM visual_opens WHERE visual_id = ? AND version NOT IN (?, ?)').run(current.id, version, current.version)
       this.db.prepare('UPDATE visuals SET version = ?, updated_at = ? WHERE id = ?').run(version, now, current.id)
       return { visualId: current.id, version, replaced: current.version > 0 }
     })
@@ -165,6 +167,35 @@ export class VisualStore {
     this.db.prepare(`INSERT INTO visual_looks (visual_id, version, png, width, height, report, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (visual_id) DO UPDATE SET version = excluded.version, png = excluded.png, width = excluded.width, height = excluded.height, report = excluded.report, updated_at = excluded.updated_at`)
       .run(pointer.id, input.version, input.png, input.width, input.height, JSON.stringify(input.report), new Date().toISOString())
+  }
+
+  open(topicId: string, itemId: string, input: { version: number; force: boolean }): VisualOpen {
+    return transaction(this.db, () => {
+      const pointer = this.pointer(topicId, itemId)
+      if (!pointer) throw notFound(itemId)
+      if (input.version !== pointer.version) throw new StudioError('页面已经换了一版，这次画面作废', 409, 'visual.version_stale', { itemId, version: pointer.version })
+      const now = new Date().toISOString()
+      const state = this.db.prepare('SELECT state FROM visual_opens WHERE visual_id = ? AND version = ?').get(pointer.id, input.version)?.state
+      if (state === undefined || input.force) {
+        this.db.prepare(`INSERT INTO visual_opens (visual_id, version, state, at) VALUES (?, ?, 'opening', ?)
+          ON CONFLICT (visual_id, version) DO UPDATE SET state = 'opening', at = excluded.at`).run(pointer.id, input.version, now)
+        return { run: true, hung: false, first: false }
+      }
+      if (state === 'hung') return { run: false, hung: true, first: false }
+      this.db.prepare(`UPDATE visual_opens SET state = 'hung', at = ? WHERE visual_id = ? AND version = ?`).run(now, pointer.id, input.version)
+      return { run: false, hung: true, first: true }
+    })
+  }
+
+  opened(topicId: string, itemId: string, version: number): void {
+    const pointer = this.pointer(topicId, itemId)
+    if (!pointer) throw notFound(itemId)
+    this.db.prepare(`DELETE FROM visual_opens WHERE visual_id = ? AND version = ? AND state = 'opening'`).run(pointer.id, version)
+  }
+
+  hung(topicId: string, itemId: string): boolean {
+    const pointer = this.pointer(topicId, itemId)
+    return !!pointer && this.db.prepare(`SELECT 1 FROM visual_opens WHERE visual_id = ? AND version = ? AND state = 'hung'`).get(pointer.id, pointer.version) !== undefined
   }
 
   look(topicId: string, itemId: string): VisualLook | null {

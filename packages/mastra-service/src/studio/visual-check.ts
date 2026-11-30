@@ -1,5 +1,6 @@
 /**
- * [INPUT]: node:vm's Script (compile only, never run), studio/errors's StudioError, widget-check's remoteLoad, visual-types's VisualQuestion
+ * [INPUT]: node:vm's Script (compile only, never run), studio/errors's StudioError, widget-check's remoteLoad, visual-types's VisualQuestion,
+ *          visual-guard's SCRIPT/CLASSIC (how scripts are found) and guardVisualHtml (a page acorn cannot parse cannot be guarded, so it is refused with its line)
  * [OUTPUT]: checkVisualHtml (the static check of a visual page before it is stored; returns the literal pins to check against the paper and the questions the page asks),
  *           KIT_IMPORTS (the module specifiers a page may import)
  * [POS]: the visual half of widget-check.ts, run by visual_write before anything is written. Nothing executes: scripts are compiled, imports and calls are read as text.
@@ -12,14 +13,13 @@
 import { Script } from 'node:vm'
 import { StudioError } from './errors.ts'
 import type { VisualAnswerKind, VisualQuestion } from './visual-types.ts'
+import { CLASSIC, SCRIPT, VisualParseError, guardVisualHtml } from './visual-guard.ts'
 import { remoteLoad } from './widget-check.ts'
 
 export const KIT_IMPORTS = ['three', 'd3', 'katex', '@lumen/kit'] as const
 const KIT_MODULE = /^@lumen\/kit\/[a-z0-9-]+\.js$/
 const THREE_ADDON = /^three\/addons\/[\w/.-]+\.js$/
 
-const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
-const CLASSIC = new Set(['', 'text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript'])
 const STRING = String.raw`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\`[^\`$\\]*\``
 const IMPORT = /\bimport\s+(?:[\w$*{}\s,]+?\s+from\s+)?(['"])([^'"]+)\1/g
 const NETWORK = /\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\bimport\s*\(|\bnavigator\.sendBeacon\b/
@@ -99,6 +99,10 @@ export function checkVisualHtml(html: string, input: VisualCheckInput): { pins: 
     if (type === 'module') modules++
     compile(body!, k, type === 'module')
     code.push(body!)
+  }
+  try { guardVisualHtml(html) } catch (error) {
+    if (!(error instanceof VisualParseError)) throw error
+    refuse('parse', `的第 ${error.script} 个脚本在页面第 ${error.line} 行第 ${error.column} 列解析不了：${error.message}。桌面要给每个循环加护栏，解析不了的脚本不能交；改好这一行再写`)
   }
   const all = code.join('\n')
   if (!modules || !/from\s+['"]@lumen\/kit['"]/.test(all) || !/\bstage\.ready\s*\(/.test(all) || !/\bstage\.rendered\s*\(/.test(all))
