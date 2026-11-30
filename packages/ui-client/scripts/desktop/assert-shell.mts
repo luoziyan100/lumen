@@ -3,7 +3,7 @@
  *          served by desktop-fixture.ts which this script starts and restarts; Playwright's _electron driver (main-process evaluate, frames)
  * [OUTPUT]: PASS/FAIL lines and shell-assert.json in OUT: storage location; trust (the top page has window.lumen and the identity, the sandboxed widget frame has neither and cannot reach parent);
  *           bridge refusals (paths, .., ids, sizes, non-http links) with no dialog or system open reached; navigation and window.open kept out and handed to the browser;
- *           CSP (header equals the Tauri CSP, injected inline script and eval blocked, lumenwidget: scripts run in the widget); window title, theme and native dialog language;
+ *           CSP (header equals the Tauri CSP, injected inline script and eval blocked, lumenwidget: scripts run in the widget); window title, title bar buttons (read through System Events), theme and native dialog language;
  *           lifecycle (close hides, reopen through `open` shows, the quit Apple event ends the process); the retry entry when the service is down, then a restarted service with a new token
  * [POS]: the packaged-app half of the shell's security and parity evidence (the unit half is tests/electron-shell.test.ts). Main-process stubs replace only
  *        shell.openExternal, shell.openPath and dialog.showSaveDialog, so nothing leaves the machine and nothing is written outside OUT
@@ -162,6 +162,9 @@ check('CSP: the top page also carries the build\'s meta CSP (script-src \'self\'
 
 // ---- Title, theme, native language ----
 check('window: title follows the topic', await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getTitle()) === '海马与认知地图 — Lumen')
+const shellPid = await app.evaluate(() => process.pid)
+const buttons = execFileSync('/usr/bin/osascript', ['-e', `tell application "System Events" to get subrole of buttons of window 1 of (first process whose unix id is ${shellPid})`]).toString()
+check('window: the macOS title bar keeps close, minimize and full screen buttons', ['AXCloseButton', 'AXMinimizeButton', 'AXFullScreenButton'].every(role => buttons.includes(role)), buttons.trim())
 await page.evaluate(() => (window as unknown as { lumen: { setWindowTheme(d: boolean): Promise<void> } }).lumen.setWindowTheme(true))
 const dark = await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
 await page.evaluate(() => (window as unknown as { lumen: { setWindowTheme(d: boolean): Promise<void> } }).lumen.setWindowTheme(false))

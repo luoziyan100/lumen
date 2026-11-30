@@ -101,7 +101,7 @@ async function open() {
   serve(target)
   window = new BrowserWindow({
     width: 1160, height: 800, minWidth: 720, minHeight: 480, title: 'Lumen', show: false,
-    ...(process.platform === 'darwin' ? { transparent: true, vibrancy: 'sidebar' as const, visualEffectState: 'followWindow' as const, backgroundColor: '#00000000' } : {}),
+    ...(process.platform === 'darwin' ? { vibrancy: 'sidebar' as const, visualEffectState: 'followWindow' as const, backgroundColor: '#00000000' } : {}),
     webPreferences: {
       preload: path.join(here, 'preload.cjs'), session: target,
       contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, allowRunningInsecureContent: false,
