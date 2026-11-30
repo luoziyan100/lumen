@@ -1,7 +1,8 @@
 /**
  * [INPUT]: stage.js 的 kit 登记（moments、predictions、handles、shell、motion、setBasis、basisAudit、quietAudit）；check.js 的 report 与 runChecks
  * [OUTPUT]: audit() → 自检报告：size（容器与档位）、errors / warnings（文字）、numbers（来路分布与缺来路的数）、legend、overlaps、same、
- *           motion（步进条半步时有没有东西停在两端之间）、screen（每道未揭晓的题押注那一屏主画面与题目卡是否同时完整；已揭晓的看结果）、
+ *           motion（步进条半步时有没有东西停在两端之间）、screen（每道未揭晓的题押注那一屏主画面与题目卡是否同时完整；已揭晓的看结果；narrow 档题目卡贴底，主画面顶边露在卡片上方即过，下部被盖住记 warning）、
+ *           type（字号底线：.lm-shell 里看得见的字按实际渲染大小不小于 TYPE_FLOOR_PX = 11px，上标、依据贴片、提示层不算；小了记 warning）、
  *           floor（「依据」关着时安静、推断/示意的常显上标、首屏底线）、basis（「依据」开着时每项都有框）、manipulations（每个参数、每个画面控件、相机改的是 data 还是 view）
  * [POS]: 舞台离线眼睛 look.mjs 的页内版（Lumen 里没有 Playwright 眼睛，检查全在页内），visual_look 经宿主把它交给模型。只在宿主说这一版还没自检过时跑一次，不押注（押注是用户的动作），
  *        跑时页面用 clip-path 隐身：visibility 会继承给每个元素，可见性判断（底线、依据）就全判成看不见，
@@ -108,9 +109,16 @@ async function screens() {
     const revealed = p.status === 'revealed'
     if (!revealed) p.open?.()
     await frames(); await wait(120)
-    const stageOk = full(kit.shell?.stage?.() ?? document.querySelector('.lm-stage'))
+    const stageEl = kit.shell?.stage?.() ?? document.querySelector('.lm-stage')
     const other = revealed ? (kit.shell?.size === 'tiny' ? full(kit.shell.note()) : full(p.result?.())) : full(p.card?.())
-    out.push({ id, phase: revealed ? 'reveal' : 'bet', stage: stageOk, other, ok: stageOk && other })
+    let stageOk = full(stageEl), under = false
+    if (kit.shell?.size === 'narrow' && stageEl) {
+      const r = stageEl.getBoundingClientRect(), slot = kit.shell.asks().getBoundingClientRect().top
+      stageOk = r.top >= -2 && r.top < slot - 80
+      under = r.bottom > slot + 2
+      if (stageOk && under) report('warning', 'screen', `窄栏下题目「${id}」${revealed ? '揭晓' : '押注'}那一屏，主画面下部在题目卡后面，要滚着看：主画面再紧凑些，题目问的那一处放在上部`)
+    }
+    out.push({ id, phase: revealed ? 'reveal' : 'bet', stage: stageOk, other, ok: stageOk && other, ...(under ? { under } : {}) })
     if (!(stageOk && other)) report('error', 'screen', `题目「${id}」${revealed ? '揭晓' : '押注'}那一屏，主画面${stageOk ? '' : '没有完整露出'}${stageOk || other ? '' : '，'}${other ? '' : `${revealed ? '结果' : '题目卡'}没有完整露出`}：缩小主画面或改用壳子的题目槽`)
     scrollTo(0, 0)
     document.querySelector('.lm-main')?.scrollTo?.(0, 0)
@@ -140,6 +148,25 @@ async function basis() {
   return { targets: b.targets, boxed: b.boxed, missing: b.missing.length }
 }
 
+export const TYPE_FLOOR_PX = 11
+
+function typeFloor() {
+  const small = [], walker = document.createTreeWalker(document.querySelector('.lm-shell') ?? document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement, text = node.textContent.trim()
+    if (!text || !el || el.closest('.lm-mark, .lm-basis-chip, .lm-tip, .lm-side-toggle')) continue
+    const box = el.getBoundingClientRect()
+    if (!box.width || !box.height) continue
+    let scale = 1
+    if (el instanceof SVGGraphicsElement) { const b = el.getBBox(); scale = b.height ? box.height / b.height : 1 }
+    else { const fit = el.closest('.lm-fit'); if (fit?.offsetWidth) scale = fit.getBoundingClientRect().width / fit.offsetWidth }
+    const px = Math.round(parseFloat(getComputedStyle(el).fontSize) * scale * 10) / 10
+    if (px < TYPE_FLOOR_PX - 0.05) small.push({ text: text.slice(0, 24), px })
+  }
+  if (small.length) report('warning', 'type', `${small.length} 处字小于 ${TYPE_FLOOR_PX}px，读不清：${small.slice(0, 3).map(s => `「${s.text}」${s.px}px`).join('、')}；正文与坐标刻度至少 ${TYPE_FLOOR_PX}px，不写死宽度与 viewBox 缩放`)
+  return { floor: TYPE_FLOOR_PX, small: small.length, samples: small.slice(0, 5) }
+}
+
 export async function audit() {
   const root = document.documentElement, cloak = root.style.clipPath
   const scroll = [scrollX, scrollY]
@@ -147,11 +174,12 @@ export async function audit() {
   let parts
   try {
     const quiet = floor()
+    const type = typeFloor()
     const motion = await stepperMotion()
     const manipulate = await manipulations()
     const screen = await screens()
     const boxes = await basis()
-    parts = { floor: quiet, motion, manipulations: manipulate, screen, basis: boxes }
+    parts = { floor: quiet, type, motion, manipulations: manipulate, screen, basis: boxes }
   } catch (error) {
     report('error', 'audit', `自检没能跑完：${error?.message ?? error}`)
     parts = {}

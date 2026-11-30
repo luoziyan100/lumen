@@ -4,11 +4,11 @@
  * [POS]: 页面壳子：看的东西和押的东西同时在眼前。按壳子自己的容器尺寸（将来是 Lumen 中栏）切四档，页面不自己判断：
  *        wide  读法槽 | 主画面 | 题目槽，三栏一屏，页面不滚；
  *        mid   读法槽收成抽屉，主画面 | 题目槽两栏一屏；
- *        narrow 单列可滚：主画面让出展开的题目卡的高度（揭晓后只让出结果的高度；最多占视口 58%），够矮就连同底槽（步进条）贴顶，押注与揭晓时把题目卡滚到它正下方；
- *               不贴顶时，押注与揭晓把主画面顶边滚到视口顶，题目卡或结果仍露不全，再往下滚到它的底边刚好露出；
+ *        narrow 单列可滚，原尺寸排版，不整体缩小（2026-11-30：886 宽的中栏曾被缩到 0.6 倍，坐标字读不出）。题目槽贴在视口底边，押注与揭晓时总在眼前；
+ *               fill 主画面让出展开的题目卡的高度（最多占视口 58%）；主画面够矮就连同底槽（步进条）贴顶，否则押注与揭晓把主画面顶边滚到视口顶，下面被题目卡盖住的部分滚着看；
  *        narrow 与 tiny 把题目槽挪进 .lm-main 的末尾：贴顶的主画面只在自己的父元素里贴得住，题目卡得和它同在一个父元素里。
- *        tiny  小于 700×500，只求能用：单列可滚、不贴顶、不缩到看不清；押下后把主画面滚进视口，结果以一行短句排在主画面正下方（不压画面里的标题），主画面让出它的高度。
- *        主画面两种填法：data-fit="fill"（3D、画布：直接给高度；里面的固定高度内容放不下时撑高，不裁不压）与默认的 scale（SVG 与 HTML：整体等比缩到放得下，最小 0.6 倍，再小就滚；wide / mid 档放得下时在给的高度里垂直居中，不留一截空底）。
+ *        tiny  小于 700×500，只求能用：单列可滚、不贴顶、不缩放（1100×760 两栏都开时中栏 626 宽就在这一档）；押下后把主画面滚进视口，结果以一行短句排在主画面正下方（不压画面里的标题），主画面让出它的高度。
+ *        主画面两种填法：data-fit="fill"（3D、画布：直接给高度；里面的固定高度内容放不下时撑高，不裁不压）与默认的 scale（SVG 与 HTML：wide / mid 整体等比缩到放得下，最小 0.6 倍，再小就滚；narrow、tiny 不缩，字号底线 11px 靠原尺寸守住；wide / mid 档放得下时在给的高度里垂直居中，不留一截空底）。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { kit, stage } from './stage.js'
@@ -113,14 +113,14 @@ function fit() {
     fitBox.style.marginTop = ''
     stageEl.style.height = ''
     const natural = fitBox.scrollHeight
-    const s = Math.max(SHELL.minScale, Math.min(1, avail / Math.max(1, natural)))
+    const s = size === 'narrow' || size === 'tiny' ? 1 : Math.max(SHELL.minScale, Math.min(1, avail / Math.max(1, natural)))
     fitBox.style.transform = s < 1 ? `scale(${s})` : ''
     const spare = (size === 'wide' || size === 'mid') && s === 1 ? avail - natural : 0
     if (spare > 24) fitBox.style.marginTop = `${Math.floor(spare / 2)}px`
     stageEl.style.height = s < 1 ? `${Math.ceil(natural * s)}px` : spare > 24 ? `${avail}px` : ''
   }
   const pinH = pin.offsetHeight
-  root.dataset.sticky = size === 'narrow' && pinH <= h * (SHELL.pinShare + 0.04) ? 'on' : 'off'
+  root.dataset.sticky = size === 'narrow' && pinH <= h * (SHELL.pinShare + 0.04) && pinH + asks.offsetHeight <= h ? 'on' : 'off'
   document.documentElement.style.scrollPaddingTop = root.dataset.sticky === 'on' ? `${pinH + 8}px` : ''
 }
 
@@ -128,12 +128,7 @@ function focus(card, phase) {
   if (!card) return
   if (size === 'wide' || size === 'mid') { card.scrollIntoView({ block: 'nearest' }); return }
   if (size === 'narrow') {
-    const target = phase === 'reveal' ? card.querySelector('.lm-predict-result') ?? card : card
-    if (root.dataset.sticky === 'on') { target.scrollIntoView({ block: 'nearest' }); return }
-    const top = pin.getBoundingClientRect().top + scrollY - 4
-    const bottom = target.getBoundingClientRect().bottom + scrollY + 8
-    scrollTo({ top: Math.max(0, Math.max(top, Math.min(bottom - innerHeight, top + pin.offsetHeight * 0.5))) })
-    if (target.getBoundingClientRect().bottom > innerHeight) scrollTo({ top: Math.max(0, bottom - innerHeight) })
+    if (root.dataset.sticky !== 'on') scrollTo({ top: Math.max(0, pin.getBoundingClientRect().top + scrollY - 4) })
     return
   }
   if (phase === 'bet') card.scrollIntoView({ block: 'nearest' })
