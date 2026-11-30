@@ -2,7 +2,7 @@
  * [INPUT]: the concept store and its batch shape and limits, material access (R15 open, the PDF page cache, plain text), reading's quote rule and limits, reading-question's userWords,
  *          the board's trusted writer (topic, conversation, run), a trusted channel reading the topic's messages
  * [OUTPUT]: createConceptTools: concept_view (read: this topic's concepts; a global search by name or alias; one node with every mention, edge and stair) and concept_write (edit: one atomic batch of
- *           concepts, mentions and edges; a new concept in the batch can be referred to by its name); TopicMessages
+ *           concepts, mentions with an optional introduced flag, and edges; a new concept in the batch can be referred to by its name; alike means two different concepts about a near phenomenon or method); TopicMessages
  * [POS]: the AI's only way into the concept map (main agent only). It checks what the store cannot: every source. A paper quote must be on the cited page of exactly the text read_material returns
  *        (same refusals and codes as reading_write, R15 the same sentence); a user quote must be in the user's own words of some user message of this topic (userWords: the two program lines of a
  *        question and program messages are not the user's); an AI quote must be in an assistant message of this topic, the given one when messageId is set, else the newest that holds it. Message ids are
@@ -39,7 +39,7 @@ type SourceInput = z.infer<typeof source>
 const writeInput = z.object({
   concepts: z.array(z.object({ id: z.string().max(64).optional(), name: ref.optional(), aliases: z.array(ref).max(CONCEPT_LIMITS.aliases).optional(), external: z.boolean().optional(),
     definition: z.object({ text: z.string().trim().min(1).max(CONCEPT_LIMITS.definition * 2), source }).strict().optional() }).strict()).max(CONCEPT_LIMITS.batch * 2).optional(),
-  mentions: z.array(z.object({ concept: ref, source, itemId: item.optional(), blockId: z.string().max(64).optional(), finding: z.string().trim().max(CONCEPT_LIMITS.finding * 2).optional() }).strict()).max(CONCEPT_LIMITS.batch * 2).optional(),
+  mentions: z.array(z.object({ concept: ref, source, itemId: item.optional(), blockId: z.string().max(64).optional(), finding: z.string().trim().max(CONCEPT_LIMITS.finding * 2).optional(), introduced: z.boolean().optional() }).strict()).max(CONCEPT_LIMITS.batch * 2).optional(),
   edges: z.array(z.object({ from: ref, to: ref, kind: z.enum(['builds_on', 'alike']), status: z.enum(['sourced', 'conjecture']).optional(), by: z.enum(['ai', 'user']).optional(),
     sources: z.array(source).max(6).optional(),
     step: z.object({ who: z.string().trim().min(1).max(CONCEPT_LIMITS.who * 2), year: z.number().int().min(1000).max(2100).optional(), added: z.string().trim().min(1).max(CONCEPT_LIMITS.added * 2), ref: source, at: source }).strict().optional() }).strict()).max(CONCEPT_LIMITS.batch * 2).optional(),
@@ -97,7 +97,7 @@ export function createConceptTools(studio: Studio, access: Access, writer: Board
           const detail = studio.concepts.detail(conceptId)
           return { concept: { ...brief(detail.concept), nameBy: detail.concept.nameBy, definition: detail.concept.definition },
             mentions: detail.mentions.map(mention => ({ topic: mention.topicId === topicId ? '本主题' : mention.topicTitle, ...(mention.itemTitle ? { item: mention.itemTitle } : {}), ...(mention.blockId ? { blockId: mention.blockId } : {}),
-              source: mention.source, ...(mention.finding ? { finding: mention.finding } : {}) })),
+              source: mention.source, ...(mention.finding ? { finding: mention.finding } : {}), ...(mention.introduced ? { introduced: true } : {}) })),
             edges: detail.edges.map(edge => ({ id: edge.id, from: edge.from, to: edge.to, kind: edge.kind, status: edge.status, by: edge.by, sources: edge.sources.length, ...(edge.step ? { step: { who: edge.step.who, year: edge.step.year, added: edge.step.added } } : {}) })) }
         }
         if (query) return { query, matches: studio.concepts.search(query).map(brief) }
@@ -108,8 +108,8 @@ export function createConceptTools(studio: Studio, access: Access, writer: Board
       description: [
         `登记进全局概念图，一批最多 ${CONCEPT_LIMITS.batch} 条（concepts、mentions、edges 合计），整批成功或整批不写。`,
         'concepts：新概念 { name, aliases?, definition: { text（一句话）, source }, external?（参考文献里的外部论文为 true）}；改已有的 { id, name?, aliases?, definition? }（用户改过名的节点不能改名）。',
-        'mentions：{ concept（id，或本批/已有概念的名字）, source, itemId?, blockId?（解读里那一块的 id）, finding?（这篇里关于它的一句发现，≤200 字）}。',
-        'edges：{ from, to, kind: "builds_on"（from 建立在 to 之上）| "alike", status?: "sourced" | "conjecture", by?: "ai" | "user"（用户提的连线一律先是猜想）, sources?, step?: { who, year?, added, ref, at } }。',
+        'mentions：{ concept（id，或本批/已有概念的名字）, source, itemId?, blockId?（解读里那一块的 id）, finding?（这篇里关于它的一句发现，≤200 字）, introduced?（这篇论文提出了它为 true，只是用到就省掉）}。',
+        'edges：{ from, to, kind: "builds_on"（from 建立在 to 之上）| "alike"（不同的概念，说的是相近的现象或做法；真是同一个东西就复用同一个节点、加别名；拿不准是哪种关系就不连）, status?: "sourced" | "conjecture", by?: "ai" | "user"（用户提的连线一律先是猜想）, sources?, step?: { who, year?, added, ref, at } }。',
         'source 三种：{ kind: "paper", itemId, page, quote }（那一页的原文）；{ kind: "user", quote }（用户在本主题对话里的原话）；{ kind: "ai", quote, messageId? }（你在对话里说过的话，算推断）。',
         '服务核对每条出处，查重名、用户删过的名字和 builds_on 成环，拒绝时说明是哪一条、怎么改。',
       ].join(''),
@@ -130,7 +130,7 @@ export function createConceptTools(studio: Studio, access: Access, writer: Board
           if (mention.itemId && mention.source.kind === 'paper' && mention.itemId !== mention.source.itemId) throw new StudioError(`${where}：itemId 与出处的 itemId 不同；论文出处的出现就挂在那份材料上`, 400, 'concept.invalid')
           if (itemId && !studio.topics.isReferenced(topicId, itemId)) throw notReferenced(itemId)
           if (mention.blockId) checkBlock(topicId, where, itemId, mention.blockId)
-          batch.mentions.push({ concept: mention.concept, itemId, blockId: mention.blockId ?? null, source: await verify(context, topicId, where, mention.source, cache), finding: mention.finding || null })
+          batch.mentions.push({ concept: mention.concept, itemId, blockId: mention.blockId ?? null, source: await verify(context, topicId, where, mention.source, cache), finding: mention.finding || null, introduced: mention.introduced ?? null })
         }
         for (const [index, edge] of (input.edges ?? []).entries()) {
           const where = `edges 第 ${index + 1} 条`

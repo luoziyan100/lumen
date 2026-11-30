@@ -1,7 +1,8 @@
 /**
  * [INPUT]: react-dom createPortal; Kumo's tooltip classes (generated from Kumo's own sources, so the look is Kumo's)
  * [OUTPUT]: Tips — the app's one tooltip layer: every element's `title` shows as a Kumo-styled tooltip
- * [POS]: mounted once by StudioApp. Components keep writing plain `title`; nothing else renders tooltips
+ * [POS]: mounted once by StudioApp. Components keep writing plain `title`; inside an svg, where a title belongs to the svg, an element opts in with an explicit data-tip (the concept map's lines),
+ *        which stays on the element; nothing else renders tooltips
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -23,25 +24,28 @@ const GAP = 10             // px between the element and the tip (Kumo's sideOff
 const EDGE = 8             // px kept from the viewport's edges
 const SKIP = 'iframe, input, textarea, select, [contenteditable="true"]'  // their title is a name or a native hint, not a tip
 
-interface Tip { el: HTMLElement; text: string }
+interface Tip { el: Bearer; text: string }
 interface Place { left: number; top: number; side: 'top' | 'bottom'; arrow: number }
 
-/** The nearest element that carries a tip, from a point or a focused node */
-function bearer(node: Element | null): HTMLElement | null {
-  const el = node?.closest<HTMLElement>('[title], [data-tip]') ?? null
-  if (!el || el.matches(SKIP) || el.closest('svg')) return null
+type Bearer = HTMLElement | SVGElement
+
+/** The nearest element that carries a tip, from a point or a focused node. Inside an svg only an explicit data-tip counts: a title there is the svg's own */
+function bearer(node: Element | null): Bearer | null {
+  const el = node?.closest<Bearer>('[title], [data-tip]') ?? null
+  if (!el || el.matches(SKIP)) return null
+  if (el.closest('svg')) return el instanceof SVGElement && !el.hasAttribute('title') && el.dataset.tip ? el : null
   return (el.getAttribute('title') ?? el.dataset.tip) ? el : null
 }
 
 /** Take the title off the element (the native box must not appear) and return its text */
-function borrow(el: HTMLElement) {
+function borrow(el: Bearer) {
   const title = el.getAttribute('title')
   if (title !== null) { el.dataset.tip = title; el.removeAttribute('title') }
   return el.dataset.tip ?? ''
 }
 
-function giveBack(el: HTMLElement) {
-  if (el.dataset.tip === undefined) return
+function giveBack(el: Bearer) {
+  if (el.dataset.tip === undefined || el instanceof SVGElement) return
   if (!el.hasAttribute('title')) el.setAttribute('title', el.dataset.tip)
   delete el.dataset.tip
 }
@@ -52,7 +56,7 @@ export function Tips() {
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    let current: HTMLElement | null = null, timer = 0, frame = 0, lastHide = 0, x = 0, y = 0
+    let current: Bearer | null = null, timer = 0, frame = 0, lastHide = 0, x = 0, y = 0
     // React re-adds a title whose value changed (Copy → Copied): take it again and show the new text
     const watch = new MutationObserver(() => { if (current?.hasAttribute('title')) setTip({ el: current, text: borrow(current) }) })
 
@@ -61,7 +65,7 @@ export function Tips() {
       if (current) { watch.disconnect(); giveBack(current); current = null; lastHide = Date.now() }
       setTip(null)
     }
-    const aim = (el: HTMLElement | null, wait: number) => {
+    const aim = (el: Bearer | null, wait: number) => {
       if (el === current) return
       hide()
       if (!el) return
@@ -79,7 +83,7 @@ export function Tips() {
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; aim(bearer(document.elementFromPoint(x, y)), DELAY) })
     }
     const onFocus = (e: FocusEvent) => {
-      const el = e.target instanceof HTMLElement && e.target.matches(':focus-visible') ? bearer(e.target) : null
+      const el = (e.target instanceof HTMLElement || e.target instanceof SVGElement) && e.target.matches(':focus-visible') ? bearer(e.target) : null
       if (el) aim(el, DELAY)
     }
     const onBlur = (e: FocusEvent) => { if (current && current.contains(e.target as Node)) hide() }

@@ -1,13 +1,16 @@
 /**
  * [INPUT]: studio/db's connection and transaction, studio/errors' StudioError, studio/types' concept shapes
  * [OUTPUT]: ConceptStore: write (one atomic batch of new or updated concepts, mentions and edges from the AI), here (this topic's concepts), search (global by name or alias), detail (one node whole),
- *           graph (every node with a mention and the edges between them, optionally narrowed to a topic or a material, with depth computed from reading_opens, reading_asks and the sources at read time), rename and remove (the user's two actions), names (for topicState);
+ *           graph (every node with a mention and the edges between them, optionally narrowed to a topic or a material, with depth computed from reading_opens, reading_asks and the sources at read time), rename, remove and merge (the user's three actions), names (for topicState);
  *           normalizeName, CONCEPT_LIMITS, ConceptBatch
  * [POS]: the only store of the global concept map. Sources arrive already checked and bound by concept-tools (quotes, R15, the user's and the AI's messages); this store checks the rest of the promises
  *        in the same transaction as the write: a name or alias is globally unique after NFKC, lower case and no whitespace; a name the user deleted (concept_tombstones) never returns under any spelling the map knows;
  *        only the AI's names change by the AI; builds_on never closes a cycle; a sourced edge has a source; at most 30 entries a batch and 200 characters a finding.
  *        Every refusal names the entry and the next step and leaves the tables as they were. A concept a batch refers to is its id, or any name or alias in the batch or the map.
  *        The user's rename keeps the old name as an alias, so the AI reusing it lands on the same node; the user's delete removes mentions and edges with the node and writes every name as a tombstone.
+ *        The user's merge folds one node into another in one transaction: its name and aliases become the target's aliases (concept_names follow, no tombstone, so the AI using the old name lands on the target),
+ *        mentions and edges move to the target, an edge that now joins a node to itself is dropped, duplicates of one pair and kind (alike counts both directions) keep the oldest with the sources united,
+ *        the target's name becomes the user's; a merge that would close a builds_on cycle is refused with the cycle named and nothing changed. A mention's introduced is stored as the model said it (true, false, or null)
  *        A concept with no mention left stays stored but is not drawn
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -25,7 +28,7 @@ export function normalizeName(name: string) {
 
 export interface ConceptBatch {
   concepts: { id?: string; name?: string; aliases?: string[]; external?: boolean; definition?: { text: string; source: ConceptSource } }[]
-  mentions: { concept: string; itemId: string | null; blockId: string | null; source: ConceptSource; finding: string | null }[]
+  mentions: { concept: string; itemId: string | null; blockId: string | null; source: ConceptSource; finding: string | null; introduced: boolean | null }[]
   edges: { from: string; to: string; kind: ConceptEdgeKind; status: ConceptEdgeStatus; by: 'ai' | 'user'; sources: ConceptSource[]; step: ConceptStep | null }[]
 }
 
@@ -48,7 +51,7 @@ function concept(row: Record<string, SQLOutputValue>): Concept {
 function mention(row: Record<string, SQLOutputValue>): ConceptMention {
   return { id: String(row.id), conceptId: String(row.concept_id), topicId: String(row.topic_id), itemId: row.item_id === null ? null : String(row.item_id),
     blockId: row.block_id === null ? null : String(row.block_id), source: JSON.parse(String(row.source)) as ConceptSource,
-    finding: row.finding === null ? null : String(row.finding), createdAt: String(row.created_at) }
+    finding: row.finding === null ? null : String(row.finding), introduced: row.introduced === null || row.introduced === undefined ? null : Number(row.introduced) === 1, createdAt: String(row.created_at) }
 }
 
 function edge(row: Record<string, SQLOutputValue>): ConceptEdge {
@@ -143,8 +146,8 @@ export class ConceptStore {
         const conceptId = resolve(where, input.concept)
         if (input.finding !== null && input.finding.length > CONCEPT_LIMITS.finding) throw invalid(`${where}：发现有 ${input.finding.length} 字，最多 ${CONCEPT_LIMITS.finding} 字`)
         const id = shortId('m')
-        this.db.prepare(`INSERT INTO concept_mentions (id, concept_id, topic_id, item_id, block_id, source, finding, thread_id, run_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .run(id, conceptId, topicId, input.itemId, input.blockId, JSON.stringify(input.source), input.finding, origin.threadId, origin.runId, now)
+        this.db.prepare(`INSERT INTO concept_mentions (id, concept_id, topic_id, item_id, block_id, source, finding, introduced, thread_id, run_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(id, conceptId, topicId, input.itemId, input.blockId, JSON.stringify(input.source), input.finding, input.introduced === null ? null : Number(input.introduced), origin.threadId, origin.runId, now)
         result.mentions.push(id)
       }
       for (const [index, input] of batch.edges.entries()) {
@@ -162,7 +165,7 @@ export class ConceptStore {
           .run(id, from, to, input.kind, status, input.by, JSON.stringify(input.sources), input.step ? JSON.stringify(input.step) : null, origin.threadId, origin.runId, now)
         if (input.kind === 'builds_on') {
           const cycle = this.cycleFrom(to, from)
-          if (cycle) throw invalid(`${where}：${from} builds_on ${to} 会成环（${[from, ...cycle].join(' → ')}）。builds_on 指向更早、更基础的那个；方向反了就对调，两者是同一个或很像就用 alike`)
+          if (cycle) throw invalid(`${where}：${from} builds_on ${to} 会成环（${[from, ...cycle].join(' → ')}）。builds_on 指向更早、更基础的那个；方向反了就对调；两者是不同的概念、说的是相近的现象或做法才用 alike，是同一个就复用同一个节点`)
         }
         result.edges.push({ id, existed: false })
       }
@@ -170,15 +173,14 @@ export class ConceptStore {
     })
   }
 
-  private cycleFrom(start: string, target: string): string[] | null {
-    const next = this.db.prepare(`SELECT to_id FROM concept_edges WHERE from_id = ? AND kind = 'builds_on'`)
+  private cycleFrom(start: string, target: string, next: (node: string) => string[] = node => this.db.prepare(`SELECT to_id FROM concept_edges WHERE from_id = ? AND kind = 'builds_on'`).all(node).map(row => String(row.to_id))): string[] | null {
     const seen = new Set<string>(), stack: [string, string[]][] = [[start, [start]]]
     while (stack.length) {
       const [node, path] = stack.pop()!
       if (node === target) return path
       if (seen.has(node)) continue
       seen.add(node)
-      for (const row of next.all(node)) stack.push([String(row.to_id), [...path, String(row.to_id)]])
+      for (const to of next(node)) stack.push([to, [...path, to]])
     }
     return null
   }
@@ -215,6 +217,11 @@ export class ConceptStore {
     }
   }
 
+  private spread(mentions: ConceptMention[]) {
+    const items = (keep: (item: ConceptMention) => boolean) => [...new Set(mentions.flatMap(item => item.itemId && keep(item) ? [item.itemId] : []))]
+    return { mentions: mentions.length, topics: [...new Set(mentions.map(item => item.topicId))], items: items(() => true), introducedIn: items(item => item.introduced === true) }
+  }
+
   graph(filter: { topicId?: string; itemId?: string } = {}): ConceptGraph {
     const mentions = this.db.prepare('SELECT * FROM concept_mentions ORDER BY created_at').all().map(mention)
     const edges = this.db.prepare('SELECT * FROM concept_edges ORDER BY created_at').all().map(edge)
@@ -230,7 +237,7 @@ export class ConceptStore {
     }
     const concepts: ConceptNode[] = this.db.prepare('SELECT * FROM concepts ORDER BY created_at').all().map(concept).filter(item => visible.has(item.id)).map(item => {
       const own = byConcept.get(item.id)!
-      return { ...item, mentions: own.length, topics: [...new Set(own.map(m => m.topicId))], items: [...new Set(own.flatMap(m => m.itemId ? [m.itemId] : []))], depth: this.depth(item.id, own, edges, asked, opened) }
+      return { ...item, ...this.spread(own), depth: this.depth(item.id, own, edges, asked, opened) }
     })
     return { concepts, edges: edges.filter(item => visible.has(item.from) && visible.has(item.to)) }
   }
@@ -241,8 +248,7 @@ export class ConceptStore {
     const mentions = this.db.prepare(`SELECT m.*, t.title AS topic_title, i.title AS item_title FROM concept_mentions m JOIN topics t ON t.id = m.topic_id LEFT JOIN library_items i ON i.id = m.item_id
       WHERE m.concept_id = ? ORDER BY m.created_at`).all(id).map(row => ({ ...mention(row), topicTitle: String(row.topic_title), itemTitle: row.item_title === null ? null : String(row.item_title) }))
     const edges = this.db.prepare('SELECT * FROM concept_edges WHERE from_id = ? OR to_id = ? ORDER BY created_at').all(id, id).map(edge)
-    const node: ConceptNode = { ...found, mentions: mentions.length, topics: [...new Set(mentions.map(m => m.topicId))], items: [...new Set(mentions.flatMap(m => m.itemId ? [m.itemId] : []))],
-      depth: this.depth(id, mentions, edges, this.asked(), this.opened()) }
+    const node: ConceptNode = { ...found, ...this.spread(mentions), depth: this.depth(id, mentions, edges, this.asked(), this.opened()) }
     return { concept: node, mentions, edges }
   }
 
@@ -260,6 +266,46 @@ export class ConceptStore {
       this.db.prepare(`UPDATE concepts SET name = ?, aliases = ?, name_by = 'user', updated_at = ? WHERE id = ?`).run(trimmed, JSON.stringify(aliases), new Date().toISOString(), id)
       this.db.prepare('INSERT OR IGNORE INTO concept_names (norm, concept_id) VALUES (?, ?)').run(norm, id)
       return this.row(id)!
+    })
+  }
+
+  merge(id: string, into: string): Concept {
+    if (id === into) throw invalid('不能把一个概念合并到它自己')
+    return transaction(this.db, () => {
+      const gone = this.row(id), kept = this.row(into)
+      if (!gone) throw notFound(id)
+      if (!kept) throw notFound(into)
+      const moved = (node: string) => node === id ? into : node
+      const edges = this.db.prepare('SELECT * FROM concept_edges WHERE from_id IN (?, ?) OR to_id IN (?, ?) ORDER BY created_at').all(id, into, id, into).map(edge)
+      const builds = this.db.prepare(`SELECT from_id, to_id FROM concept_edges WHERE kind = 'builds_on'`).all().map(row => [moved(String(row.from_id)), moved(String(row.to_id))] as const).filter(([from, to]) => from !== to)
+      const cycle = builds.filter(([from]) => from === into).map(([, to]) => this.cycleFrom(to, into, node => builds.filter(([from]) => from === node).map(([, next]) => next))).find(path => path !== null)
+      if (cycle) {
+        const names = [into, ...cycle].map(node => this.row(node)?.name ?? node)
+        throw new StudioError(`合并后 builds_on 会成环：${names.join(' → ')}`, 409, 'concept.merge_cycle', { cycle: names.join(' → ') })
+      }
+      const now = new Date().toISOString()
+      const groups = new Map<string, ConceptEdge[]>()
+      for (const item of edges) {
+        const from = moved(item.from), to = moved(item.to)
+        if (from === to) { this.db.prepare('DELETE FROM concept_edges WHERE id = ?').run(item.id); continue }
+        const key = item.kind === 'alike' ? `alike:${[from, to].sort().join(':')}` : `builds_on:${from}:${to}`
+        groups.set(key, [...groups.get(key) ?? [], { ...item, from, to }])
+      }
+      for (const [first, ...rest] of groups.values()) {
+        for (const item of rest) this.db.prepare('DELETE FROM concept_edges WHERE id = ?').run(item.id)
+        const all = [first!, ...rest], seen = new Set<string>()
+        const sources = all.flatMap(item => item.sources).filter(source => { const key = JSON.stringify(source); return !seen.has(key) && !!seen.add(key) })
+        const step = all.find(item => item.step)?.step
+        this.db.prepare('UPDATE concept_edges SET from_id = ?, to_id = ?, status = ?, by = ?, sources = ?, step = ? WHERE id = ?').run(first!.from, first!.to,
+          all.some(item => item.status === 'sourced') ? 'sourced' : 'conjecture', all.some(item => item.by === 'user') ? 'user' : 'ai', JSON.stringify(sources), step ? JSON.stringify(step) : null, first!.id)
+      }
+      const known = new Set([normalizeName(kept.name), ...kept.aliases.map(normalizeName)])
+      const aliases = [...kept.aliases, ...[gone.name, ...gone.aliases].filter(name => { const norm = normalizeName(name); return !known.has(norm) && !!known.add(norm) })]
+      this.db.prepare('UPDATE concept_names SET concept_id = ? WHERE concept_id = ?').run(into, id)
+      this.db.prepare('UPDATE concept_mentions SET concept_id = ? WHERE concept_id = ?').run(into, id)
+      this.db.prepare(`UPDATE concepts SET aliases = ?, name_by = 'user', updated_at = ? WHERE id = ?`).run(JSON.stringify(aliases), now, into)
+      this.db.prepare('DELETE FROM concepts WHERE id = ?').run(id)
+      return this.row(into)!
     })
   }
 
