@@ -2,6 +2,7 @@
  * [INPUT]: 宿主（Lumen 的 src/components/visual/VisualView.tsx）经 postMessage 发来的 lumen:init / theme / basis / revealed / error
  * [OUTPUT]: stage —— ready(meta)、get/save 页面状态、on(type, fn)、send、goto(page, quote)、rendered()、color(name)；
  *           window.__lumenKit 的根对象（组件把自检、预测、出处钉、数据、画面内控件、「那一刻」驱动登记在这里，页内自检 audit.js 从这里读）；
+ *           color(name) 取当前主题变量的实际值（canvas、three.js 用）；on('theme') 只在宿主发来的明暗真的变了时触发，页面不重开、在这里重画；
  *           kit.snapshot() 把参数与页面状态拍成一段文字；kit.setBasis(on) 供自检临时开关「依据」；
  *           init 带 audit: true 时，rendered() 先跑 audit.js 的页内自检，把报告随 lumen:rendered 交给宿主（宿主每版只要一次）
  * [POS]: kit 与宿主之间的唯一通道。沙箱页面是不透明源，没有 localStorage，状态一律经这里存到宿主。
@@ -95,11 +96,12 @@ function applyBasis(on) {
 
 function applyTheme(theme, css, notify) {
   if (!theme) return
+  const changed = theme !== stage.theme
   stage.theme = theme
   document.documentElement.dataset.theme = theme
   const style = document.getElementById('lumen-theme')
   if (style && css) style.textContent = css
-  if (notify) emit('theme', { theme })
+  if (notify && changed) emit('theme', { theme })
 }
 
 if (window.parent === window) setTimeout(() => resolveInit(stage), 0)

@@ -2,7 +2,9 @@
  * [INPUT]: nothing; plain strings the fixture model hands to run_code and visual_write
  * [OUTPUT]: RING_QUOTE (the PDF's line the page pins), RING_DATA (the node script that writes out/ring.json and sealed/pick.json), RING_PAGE (a 3D + prediction page: a ring of sampled points,
  *           the current point as the one major object, the step as a declared param whose height reading is data-marked, one choice question whose moment is step 6, one illustrative mark in the lead so the floor and basis audits have a visible target), RING_ANSWERS (the sealed answer),
- *           BROKEN_PAGE (the same page with a runtime throw after stage.ready, for the failure line)
+ *           BROKEN_PAGE (the same page with a runtime throw after stage.ready, for the failure line),
+ *           THEME_PAGE (the same page plus a canvas painted with stage.color('red') and repainted on stage.on('theme'), an SVG filled with var(--lm-blue), and window.__born / __draws / __p
+ *           so a light/dark switch can be seen to repaint in place instead of reloading)
  * [POS]: ui-assert-visuals.mts's visual, kept apart so the suite stays readable. It passes visual_write's static check, so the browser sees what a model would write
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -68,3 +70,19 @@ export const RING_ANSWERS = {
 }
 
 export const BROKEN_PAGE = RING_PAGE.replace("const ring = await data.load('out/ring.json')", "const ring = await data.load('out/ring.json')\nif (ring) throw new Error('broken-on-purpose')")
+
+export const THEME_PAGE = RING_PAGE.replace('\nstage.rendered()\n', `
+const swatch = Object.assign(document.createElement('canvas'), { id: 'swatch', width: 24, height: 24 })
+$('read').after(swatch)
+swatch.insertAdjacentHTML('afterend', '<svg id="mark" width="24" height="24"><rect width="24" height="24" fill="var(--lm-blue)"/></svg>')
+Object.assign(window, { __born: Math.random(), __draws: 0, __p: p })
+function paint() {
+  const pen = swatch.getContext('2d')
+  pen.fillStyle = stage.color('red')
+  pen.fillRect(0, 0, 24, 24)
+  window.__draws++
+}
+paint()
+stage.on('theme', paint)
+stage.rendered()
+`)

@@ -12,7 +12,8 @@
  *        visual_look tells the model its page is broken instead of that the view is closed. A loop the service's guard breaks off (lumen:diag with source loop, the reason naming the line
  *        of the original page) is looked at at once, audited version or not, before or after drawing, once per document; a failure look still goes out without a PNG when the
  *        person left the view before the snapshot. Messages are taken
- *        only from its own iframe. A new version or a theme change mounts a fresh document; nothing runs twice in one document.
+ *        only from its own iframe. A new version mounts a fresh document; nothing runs twice in one document. A light/dark change does not remount: it posts lumen:theme with the new
+ *        variables, the page keeps its state and the kit's theme listeners (scene3d, a page's own canvas) repaint.
  *        The breaker: before the page document is sent, the service marks the version opening (POST …/open, all breaker calls in one serial chain so a remount cannot reorder them);
  *        the mark goes when the page answers (rendered or any look) or the stage unmounts. A frozen or killed app never clears it, so the next open answers hung: the page is not run,
  *        the line shows, and the open that found the hang posts one look { failed, hung, errors: [visualHung] }. 仍然打开 forces this version for this view; a hang after that is caught again.
@@ -84,10 +85,11 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
   const S = useT().studio.visual
   const frame = useRef<HTMLIFrameElement>(null)
   const bets = useRef<Record<string, VisualBet>>(visual.bets)
-  const basisRef = useRef(basis), jump = useRef(onOpenSource), shown = useRef(visual)
-  basisRef.current = basis; jump.current = onOpenSource; shown.current = visual
+  const basisRef = useRef(basis), themeRef = useRef(theme), jump = useRef(onOpenSource), shown = useRef(visual)
+  basisRef.current = basis; themeRef.current = theme; jump.current = onOpenSource; shown.current = visual
 
   useEffect(() => { frame.current?.contentWindow?.postMessage({ type: 'lumen:basis', on: basis }, '*') }, [basis])
+  useEffect(() => { frame.current?.contentWindow?.postMessage({ type: 'lumen:theme', theme, css: visualThemeCss(theme) }, '*') }, [theme])
 
   useEffect(() => {
     const visual = shown.current, origin = visualOrigin(), diagnostics: string[] = []
@@ -99,7 +101,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
       clearTimeout(stall)
       onHung(`${visual.id}:${visual.version}`)
       if (open.first) void postVisualLook(api, topicId, visual.itemId, { version: visual.version, png: null, width: 1, height: 1,
-        report: { failed: true, hung: true, errors: [MODEL_TEXT.visualHung], warnings: [], theme } }).catch(() => {})
+        report: { failed: true, hung: true, errors: [MODEL_TEXT.visualHung], warnings: [], theme: themeRef.current } }).catch(() => {})
     })
     const clear = () => {
       if (cleared) return
@@ -135,14 +137,14 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
       const rect = target?.getBoundingClientRect() ?? first
       const png = target ? await snapshot(target) : null
       await postVisualLook(api, topicId, visual.itemId, { version: visual.version, png, width: Math.max(1, Math.round(rect?.width ?? 1)), height: Math.max(1, Math.round(rect?.height ?? 1)),
-        report: { ...report, diagnostics, theme } }).then(() => markAudited(visual), () => {})
+        report: { ...report, diagnostics, theme: themeRef.current } }).then(() => markAudited(visual), () => {})
     }
     async function onMessage(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow) return
       const data = (event.data ?? {}) as Record<string, unknown>
       const type = typeof data.type === 'string' ? data.type : ''
-      if (type === 'lumen-visual:receiver') void gate.then(open => { if (open.run) post('lumen-visual:page', { html: pageDocument(visual.html, { origin, theme }) }) })
-      else if (type === 'lumen:hello') post('lumen:init', { state: loadState(visual), predictions: bets.current, theme, css: visualThemeCss(theme), basis: basisRef.current, files: visual.files, audit })
+      if (type === 'lumen-visual:receiver') void gate.then(open => { if (open.run) post('lumen-visual:page', { html: pageDocument(visual.html, { origin, theme: themeRef.current }) }) })
+      else if (type === 'lumen:hello') post('lumen:init', { state: loadState(visual), predictions: bets.current, theme: themeRef.current, css: visualThemeCss(themeRef.current), basis: basisRef.current, files: visual.files, audit })
       else if (type === 'lumen:state') saveState(visual, data.state)
       else if (type === 'lumen:goto') jump.current(visual.itemId, typeof data.page === 'number' ? data.page : undefined)
       else if (type === 'lumen:diag') {
@@ -165,7 +167,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
     }
     window.addEventListener('message', onMessage)
     return () => { window.removeEventListener('message', onMessage); clearTimeout(stall); clear() }
-  }, [api, topicId, visual.id, visual.version, theme, force, onFailed, onHung])
+  }, [api, topicId, visual.id, visual.version, force, onFailed, onHung])
 
   return <iframe ref={frame} className="visual-frame" title={S.frame(visual.title)} sandbox="allow-scripts" src={receiverUrl()} />
 }
@@ -210,7 +212,7 @@ export function VisualView({ api, topicId, state, onOpenSource, onSay }: {
         <Button variant="secondary" size="sm" onClick={() => void onSay(MODEL_TEXT.visualFix(visual.title, visual.version, MODEL_TEXT.visualHung, visual.itemId)).then(message => setNote(message ?? ''))}>{S.fix}</Button>
         <Button variant="ghost" size="sm" onClick={() => { setForced(key); setHung(null) }}>{S.openAnyway}</Button>
       </div>
-      : <Stage key={`${key}:${theme}`} api={api} topicId={topicId} visual={visual} theme={theme} basis={basis} force={forced === key} onOpenSource={onOpenSource} onFailed={onFailed} onHung={onHung} />}
+      : <Stage key={key} api={api} topicId={topicId} visual={visual} theme={theme} basis={basis} force={forced === key} onOpenSource={onOpenSource} onFailed={onFailed} onHung={onHung} />}
     {failure !== null && <div className="visual-failed" role="status" title={failure}>
       <span>{S.failed}</span>
       <Button variant="secondary" size="sm" onClick={() => void fix()}>{S.fix}</Button>

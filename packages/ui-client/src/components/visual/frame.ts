@@ -45,13 +45,13 @@ const THEMES = {
     'color-scheme': 'light', '--lm-paper': '#f7f4ee', '--lm-panel': '#fffdf8', '--lm-sunk': '#efebe3', '--lm-ink': '#2b2a27', '--lm-ink-2': '#6b675f',
     '--lm-ink-3': '#a19c92', '--lm-line': '#d9d2c4', '--lm-line-2': '#ebe6dc', '--lm-accent': '#c8682a', '--lm-accent-soft': '#f3dcc8', '--lm-blue': '#3d6fd6',
     '--lm-blue-soft': '#d9e3f8', '--lm-green': '#2f8a57', '--lm-green-soft': '#d6eddf', '--lm-red': '#c23b33', '--lm-red-soft': '#f6d9d6', '--lm-violet': '#7a4fc0',
-    '--lm-yellow': '#b58a12', '--lm-shadow': '0 1px 2px rgba(40,30,10,.08), 0 4px 16px rgba(40,30,10,.06)',
+    '--lm-violet-soft': '#e6dcf5', '--lm-yellow': '#b58a12', '--lm-yellow-soft': '#f3e8c4', '--lm-shadow': '0 1px 2px rgba(40,30,10,.08), 0 4px 16px rgba(40,30,10,.06)',
   },
   dark: {
     'color-scheme': 'dark', '--lm-paper': '#1c1b19', '--lm-panel': '#252421', '--lm-sunk': '#151412', '--lm-ink': '#ece8e0', '--lm-ink-2': '#aaa49a',
     '--lm-ink-3': '#6f6a62', '--lm-line': '#45423c', '--lm-line-2': '#2f2d29', '--lm-accent': '#e08a4c', '--lm-accent-soft': '#4a3221', '--lm-blue': '#7aa2f0',
     '--lm-blue-soft': '#22304d', '--lm-green': '#5cc08a', '--lm-green-soft': '#1f3a2b', '--lm-red': '#ef6b5f', '--lm-red-soft': '#4a2420', '--lm-violet': '#b08cf0',
-    '--lm-yellow': '#e0b84a', '--lm-shadow': '0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3)',
+    '--lm-violet-soft': '#33284a', '--lm-yellow': '#e0b84a', '--lm-yellow-soft': '#3f3419', '--lm-shadow': '0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3)',
   },
 }
 const FONTS = {

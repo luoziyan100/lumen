@@ -5,7 +5,9 @@
  *           the working page renders and its self-check has no error; a while (true) on load, a for (;;) behind a button and a for (;;) in a requestAnimationFrame callback each report
  *           「循环超过 1 秒被打断」 with the page's own line and column within 2 seconds of the loop starting, the host then switches views within 1 second, and the failure look carries the line;
  *           the breaker: a version left marked opening (the app froze on it) is not run, the 「这一版卡住了」 line shows with 回到上一版 / 请 AI 修正 / 仍然打开, one look { failed, hung } is posted;
- *           回到上一版 opens the working version as usual; 仍然打开 runs the hung one, and a mark left again is caught again on the next open; a new version is untouched by the old mark
+ *           回到上一版 opens the working version as usual; 仍然打开 runs the hung one, and a mark left again is caught again on the next open; a new version is untouched by the old mark;
+ *           the live theme: switching the app to dark and back repaints visual-fixture-page's THEME_PAGE in the same document (same birth token, the param kept, one repaint per switch),
+ *           its canvas takes the theme's red through stage.color and its SVG fill="var(--lm-blue)" follows
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; it writes the breaker's mark through the service's own store to stand in for a frozen app.
  *        The real freeze (a backtracking regex the guard cannot reach, the app killed and reopened) is proven in the packaged test app, not here.
  *        Run: node --experimental-strip-types ui-assert-visual-guard.mts <evidence-dir> [--webkit]
@@ -15,7 +17,7 @@ import { chromium, webkit } from '/tmp/lumen-s0-pw/node_modules/playwright-core/
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { assertPortFree, assertRoot } from './assert-env.ts'
-import { RING_ANSWERS, RING_DATA, RING_QUOTE } from './visual-fixture-page.ts'
+import { RING_ANSWERS, RING_DATA, RING_QUOTE, THEME_PAGE } from './visual-fixture-page.ts'
 import { LOOP_PAGES, where, type FixturePage } from './visual-loop-pages.ts'
 import { createHttpService } from '../../../mastra-service/src/server.ts'
 import { acquireServiceLock } from '../../../mastra-service/src/deployment/lock.ts'
@@ -39,7 +41,7 @@ let failed = 0, failure = ''
 const check = (name: string, ok: boolean, detail = '') => { results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); if (!ok) failed++ }
 
 const seeded = { pdf: '' }
-const pages: Record<string, FixturePage> = { ...LOOP_PAGES, ok2: LOOP_PAGES.ok, ok3: LOOP_PAGES.ok }
+const pages: Record<string, FixturePage> = { ...LOOP_PAGES, ok2: LOOP_PAGES.ok, ok3: LOOP_PAGES.ok, theme: { html: THEME_PAGE, needle: '' } }
 const model = (() => {
   let calls = 0
   const call = (name: string, args: unknown) => toolReply(name, args, `call-${++calls}`)
@@ -176,6 +178,31 @@ try {
     check(`${prefix}${name}：失败 look 带行号`, report.failed === true && String(report.errors?.[0] ?? '').includes(place), JSON.stringify(report.errors))
     await page.locator(tabLabel(S.views.reading)).click()
   }
+
+  await page.locator(tabLabel(S.views.visual)).click()
+  const themed = await rendered(page, await write(page, 'theme'))
+  await closeSprite(page)
+  const probe = () => themed.evaluate(() => {
+    const w = window as unknown as { __born: number; __draws: number; __p: { values: { step: number }; set: (name: string, value: number) => void } }
+    const pixel = [...(document.getElementById('swatch') as HTMLCanvasElement).getContext('2d')!.getImageData(12, 12, 1, 1).data].slice(0, 3).join(',')
+    return { born: w.__born, draws: w.__draws, step: w.__p.values.step, pixel, fill: getComputedStyle(document.querySelector('#mark rect')!).fill, theme: document.documentElement.dataset.theme }
+  })
+  const flip = async (scheme: 'dark' | 'light') => {
+    await page.evaluate(value => { document.documentElement.style.colorScheme = value }, scheme)
+    await waitFor(`the page in ${scheme}`, async () => (await probe().catch(() => null))?.theme === scheme, 10000)
+    return probe()
+  }
+  await themed.evaluate(() => (window as unknown as { __p: { set: (name: string, value: number) => void } }).__p.set('step', 3))
+  const light = await probe()
+  const dark = await flip('dark')
+  check(`${prefix}换暗色：同一份文档原地重画，不重开页面、参数仍在`, dark.born === light.born && dark.step === 3 && dark.draws === light.draws + 1 && (await page.locator('.visual-frame').count()) === 1,
+    `${JSON.stringify(light)} → ${JSON.stringify(dark)}`)
+  check(`${prefix}换暗色：canvas 经 stage.color 取到暗色的 red，SVG 的 var(--lm-blue) 跟着变`, light.pixel === '194,59,51' && dark.pixel === '239,107,95' && light.fill === 'rgb(61, 111, 214)' && dark.fill === 'rgb(122, 162, 240)',
+    `${light.pixel} ${light.fill} → ${dark.pixel} ${dark.fill}`)
+  await page.screenshot({ path: `${out}/${prefix}theme-dark.png` })
+  const relit = await flip('light')
+  check(`${prefix}换回亮色：再重画一次，回到亮色`, relit.born === light.born && relit.draws === light.draws + 2 && relit.pixel === light.pixel && relit.fill === light.fill, JSON.stringify(relit))
+  await page.locator(tabLabel(S.views.reading)).click()
 
   const good = await write(page, 'ok2')
   await closeSprite(page)

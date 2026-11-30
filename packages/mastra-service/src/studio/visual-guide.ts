@@ -104,7 +104,8 @@ export const VISUAL_GUIDE = `# Lumen 可视化手册
 ## 三、kit（\`import … from '@lumen/kit'\`）
 
 - 骨架：\`.lm-shell\` > \`.lm-side\`（读法）+ \`.lm-main\`（标题、\`.lm-stage\` 主画面、可选 \`.lm-dock\` 放步进条）。壳子按中栏大小排版，题目卡不写位置。3D 与画布的 \`.lm-stage\` 加 \`data-fit="fill"\`。
-- \`await stage.ready({title})\` 先行；画完调 \`stage.rendered()\`。清空元素用 \`el.replaceChildren()\`；页面与桌面同一进程，死循环会冻住整个应用。颜色只用 \`var(--lm-*)\`：paper ink ink-2 ink-3 line accent blue green red violet，另有 -soft。
+- \`await stage.ready({title})\` 先行；画完调 \`stage.rendered()\`。清空元素用 \`el.replaceChildren()\`。页面与桌面同一进程：同步循环连续跑过 1 秒会被打断并报行号；一次长的同步计算（大排序、回溯正则）没法打断，会冻住整个应用，挪进 run_code。
+- 颜色只用主题变量：paper panel sunk ink ink-2 ink-3 line accent blue green red violet yellow，各色另有 -soft；数据系列用 blue green red violet yellow accent。CSS、style、SVG 的 fill / stroke 写 \`var(--lm-blue)\`；kit 参数写名字 \`'blue'\`；canvas 与 three.js 用 \`stage.color('blue')\` 取当前值，在 \`stage.on('theme', draw)\` 里重画（换明暗不重开页面）。写死的十六进制、rgb()、hsl()、颜色名一律拒收；transparent、currentColor、inherit 可用。
 - \`legend(el, {rows})\`：row 为 \`{sym, glyph, text}\`；画面元素标同名 \`data-sym\`。\`fold(标题, 内容)\` 折起长说明。
 - \`pinned(text, {page, quote})\`：引文照抄成字面量，至少 8 字，不跨行；服务按那一页核对。
 - \`inferred(x)\`、\`illustrative(x)\`：放进画面里它修饰的那句话或标签。
