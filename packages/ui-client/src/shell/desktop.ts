@@ -18,6 +18,7 @@ export interface Desktop {
   setLocale(id: string): Promise<void>
   openExternal(url: string): Promise<void>
   putWidgetScript(code: string): Promise<string>
+  visualSnapshot(rect: { x: number; y: number; width: number; height: number }): Promise<string>
   saveDiagnosticFile(name: string, content: string): Promise<string | null>
   saveWorkspaceFile(name: string, bytes: Uint8Array): Promise<string | null>
   pickSkillPackage(directory: boolean): Promise<NativeSkillFile[] | null>

@@ -1,8 +1,9 @@
 /**
- * [INPUT]: Electron ipcMain/dialog/shell/nativeTheme; connection.ts (live endpoint), files.ts (location checks and save limits), skills.ts (package reading), locale.ts (native dialog titles), protocols.ts (widget script store)
+ * [INPUT]: Electron ipcMain/dialog/shell/nativeTheme; connection.ts (live endpoint), files.ts (location checks and save limits), skills.ts (package reading), locale.ts (native dialog titles), protocols.ts (widget script store), visual.ts (snapshot rectangle)
  * [OUTPUT]: registerBridge(context): one handler per preload function, each answering only the trusted top frame of the main window
  * [POS]: the shell's command surface, the Electron counterpart of Tauri's invoke handlers. Every argument is checked here again even though the preload checks it;
- *        replies are { value } or { error } so the page sees the shell's own message. Iframes, widgets and any other frame get nothing
+ *        replies are { value } or { error } so the page sees the shell's own message. Iframes, widgets and any other frame get nothing.
+ *        visual-snapshot captures the window at the rectangle the page names (its visual iframe, within 4096 per side), 10 s at most, as base64 PNG
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { dialog, ipcMain, nativeTheme, shell, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
@@ -12,6 +13,7 @@ import { diagnosticContent, libraryFile, libraryLocation, readableFile, safeName
 import { nativeText, setLocale } from './locale.ts'
 import { externalUrl, type WidgetScripts } from './protocols.ts'
 import { readSkillFile, readSkillFolder } from './skills.ts'
+import { snapshotRect } from './visual.ts'
 
 export interface BridgeContext {
   trustedPage(url: string): boolean
@@ -23,6 +25,8 @@ export interface BridgeContext {
 }
 
 type Reply = { value: unknown } | { error: string }
+
+const SNAPSHOT_MS = 10_000
 
 export function fromTrustedTop(context: BridgeContext, event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   const window = context.window(), frame = event.senderFrame
@@ -66,6 +70,16 @@ export function registerBridge(context: BridgeContext): void {
   handle('lumen:locale', id => { setLocale(id) })
   handle('lumen:open-external', async url => { await shell.openExternal(externalUrl(url)) })
   handle('lumen:widget-script', code => context.widgets.put(code))
+  handle('lumen:visual-snapshot', async rect => {
+    const window = context.window()
+    if (!window) throw new Error('no window')
+    const image = await Promise.race([
+      window.webContents.capturePage(snapshotRect(rect)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('snapshot timed out')), SNAPSHOT_MS)),
+    ])
+    if (image.isEmpty()) throw new Error('empty snapshot')
+    return image.toPNG().toString('base64')
+  })
   handle('lumen:save-diagnostic', async (name, content) => {
     const file = diagnosticContent(name, content)
     return save(context, file.name, file.bytes, true)

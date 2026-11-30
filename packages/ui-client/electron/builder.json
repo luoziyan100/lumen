@@ -3,7 +3,7 @@
   "productName": "Lumen",
   "electronVersion": "45.5.0",
   "directories": { "output": "target/desktop" },
-  "files": ["dist/**", "electron/*.ts", "!electron/dev.ts", "electron/preload.cjs", "package.json", "!node_modules/**"],
+  "files": ["dist/**", "electron/*.ts", "!electron/dev.ts", "electron/preload.cjs", "src/components/visual/frame.ts", "src/components/visual/receiver.html", "package.json", "!node_modules/**"],
   "extraMetadata": { "name": "lumen", "productName": "Lumen", "main": "electron/main.ts", "dependencies": {} },
   "asar": true,
   "npmRebuild": false,

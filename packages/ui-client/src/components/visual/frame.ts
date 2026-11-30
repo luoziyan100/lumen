@@ -1,9 +1,10 @@
 /**
- * [INPUT]: the page html a visual stores; the light/dark choice; whether the window is the Tauri shell
- * [OUTPUT]: VISUAL_SCHEME, VENDOR (served url → node_modules file), IMPORT_MAP, visualOrigin(), receiverUrl(), visualThemeCss(), pageDocument()
- * [POS]: the one description of what a visual page runs on. The Tauri scheme handler, the vite plugin and the host component all read it, so the
+ * [INPUT]: the page html a visual stores; the light/dark choice; whether the window is served over http (dev server, browser) or by the desktop shell's own scheme
+ * [OUTPUT]: VISUAL_SCHEME, VISUAL_ORIGIN, VENDOR (served url → node_modules file), VENDOR_DIRS, D3_SHELL (the ESM wrapper the build writes), IMPORT_MAP, visualOrigin(), receiverUrl(), visualThemeCss(), pageDocument()
+ * [POS]: the one description of what a visual page runs on. The shell's scheme handler (electron/visual.ts), the vite plugin and the host component all read it, so the
  *        import map, the vendored libraries and the head the page gets cannot drift apart. The page is an opaque-origin document: everything it
- *        loads comes from the visual origin (lumenvisual://localhost in the shell, the dev server in a browser) and nothing else
+ *        loads comes from the visual origin (lumenvisual://localhost when the window is not served over http, i.e. the packaged shell; the dev server otherwise) and nothing else.
+ *        No imports and no top-level DOM access: the Electron main process loads this file too
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -20,12 +21,14 @@ export const VENDOR: Record<string, string> = {
   'vendor/katex/katex.min.css': 'katex/dist/katex.min.css',
 }
 export const VENDOR_DIRS: Record<string, string> = { 'vendor/katex/fonts/': 'katex/dist/fonts/' }
+export const D3_SHELL = 'vendor/d3.mjs'
+export const VISUAL_ORIGIN = `${VISUAL_SCHEME}://localhost`
 
 export const IMPORT_MAP = {
   imports: {
     three: `${KIT_PATH}vendor/three/three.module.js`,
     'three/addons/': `${KIT_PATH}vendor/three/addons/`,
-    d3: `${KIT_PATH}vendor/d3.mjs`,
+    d3: `${KIT_PATH}${D3_SHELL}`,
     katex: `${KIT_PATH}vendor/katex/katex.mjs`,
     '@lumen/kit': `${KIT_PATH}index.js`,
     '@lumen/kit/': KIT_PATH,
@@ -33,7 +36,7 @@ export const IMPORT_MAP = {
 }
 
 export function visualOrigin(): string {
-  return '__TAURI_INTERNALS__' in window ? `${VISUAL_SCHEME}://localhost` : window.location.origin
+  return window.location.protocol.startsWith('http') ? window.location.origin : VISUAL_ORIGIN
 }
 
 export function receiverUrl(origin = visualOrigin()): string {

@@ -19,7 +19,7 @@ src/
 ├── openExternal.ts          # 确认后的外链交给系统浏览器
 ├── trustedHosts.ts          # 用户允许跳过确认的域名
 └── *.css                    # 设计 token、控件映射与全局样式
-electron/                   # 桌面薄壳：窗口、服务发现、受信页面桥接、文件动作、两个自定义协议
+electron/                   # 桌面薄壳：窗口、服务发现、受信页面桥接、文件动作、三个自定义协议（lumen://app、lumenwidget://、lumenvisual://）
 scripts/                    # 主题合同、浏览器验收与打包壳验收（desktop/）
 tests/                      # 原生 HTTP/SSE 客户端与保留渲染算法回归
 ```

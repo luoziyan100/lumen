@@ -2,14 +2,14 @@
  * [INPUT]: src/components/visual/frame.ts (VENDOR, VENDOR_DIRS, paths) and receiver.html; public/visual-kit/; three, d3 and katex from node_modules
  * [OUTPUT]: visualKitPlugin — the dev server answers /visual-receiver.html and /visual-kit/* with Access-Control-Allow-Origin: * (the page is an
  *           opaque origin, so its module imports are CORS requests); the build copies the vendored files and the d3 ESM shell into dist/visual-kit/vendor/
- * [POS]: the browser half of the visual origin. The wildcard ACAO is the dev server's only: the built files and the Tauri origin never carry it; the shell half is src-tauri/src/visual.rs, which serves the same files from the bundled assets
+ * [POS]: the browser half of the visual origin. The wildcard ACAO is the dev server's only: the built files and the shell origin never carry it; the shell half is electron/visual.ts, which serves the receiver, the kit and the listed vendor files from dist/ with Access-Control-Allow-Origin: null
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { Plugin } from 'vite'
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import * as path from 'node:path'
 import vm from 'node:vm'
-import { KIT_PATH, RECEIVER_PATH, VENDOR, VENDOR_DIRS } from '../src/components/visual/frame'
+import { D3_SHELL, KIT_PATH, RECEIVER_PATH, VENDOR, VENDOR_DIRS } from '../src/components/visual/frame'
 
 const here = path.dirname(new URL(import.meta.url).pathname)
 const publicKit = path.join(here, '../public/visual-kit')
@@ -70,7 +70,7 @@ export function visualKitPlugin(): Plugin {
         }
         if (!url.startsWith(KIT_PATH)) return next()
         const rel = decodeURIComponent(url.slice(KIT_PATH.length))
-        const body = rel === 'vendor/d3.mjs' ? d3Shell() : (() => {
+        const body = rel === D3_SHELL ? d3Shell() : (() => {
           const file = resolveKit(rel)
           try { return file && statSync(file).isFile() ? readFileSync(file) : null } catch { return null }
         })()
@@ -88,7 +88,7 @@ export function visualKitPlugin(): Plugin {
         cpSync(moduleFile(spec), path.join(vendor, rel))
       }
       for (const [rel, spec] of Object.entries(VENDOR_DIRS)) cpSync(moduleDir(spec), path.join(vendor, rel), { recursive: true })
-      writeFileSync(path.join(vendor, 'vendor/d3.mjs'), d3Shell())
+      writeFileSync(path.join(vendor, D3_SHELL), d3Shell())
     },
   }
 }

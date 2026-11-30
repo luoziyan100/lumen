@@ -1,15 +1,15 @@
 /**
  * [INPUT]: frame.ts (receiver url, page document, theme css), the visual routes of mastra/data/visuals.ts (bets and looks), useVisuals' state, Kumo Button and Switch, the studio's DeskObject (the lamp),
- *          Tauri's visual_snapshot command (src-tauri/src/visual.rs), i18n `studio.visual` and MODEL_TEXT (visualFix, visualHung); the page talks through the kit's lumen:* messages (public/visual-kit/stage.js)
+ *          the shell's visualSnapshot (shell/desktop.ts → electron/visual.ts), i18n `studio.visual` and MODEL_TEXT (visualFix, visualHung); the page talks through the kit's lumen:* messages (public/visual-kit/stage.js)
  * [OUTPUT]: VisualView: the centre's Visuals view. No visual for the shown paper → the lamp alone (role=img, the name for screen readers only). Otherwise a slim bar (依据 switch, 回到上一版 when
  *           there is one) over the page's sandboxed iframe, which fills the stage; one quiet failure line with 「请 AI 修正」 when the page throws or never finishes drawing;
  *           in place of the page, one line 「这一版卡住了」 with 回到上一版 (when there is one), 请 AI 修正 and 仍然打开 when the breaker says the version hung
  * [POS]: the host side of the stage, the Lumen twin of the stage's host.js: the only judge-keeper and state-keeper of a visual page. It sends the page its document (diagnostics, import map,
  *        theme, kit css) through the receiver, answers hello with saved state, bets, theme, the 依据 switch, the data files and whether to audit; persists page state per visual version in localStorage;
  *        sends a bet to the service and hands the reveal back; lands 原文 through the reading's split reader; follows the app's light/dark. Each version is audited once per app: init asks the
- *        page for the kit self-check (public/visual-kit/audit.js) until a look is posted, and the look carries the on-screen PNG when the iframe is fully in view inside the Tauri shell (else none),
+ *        page for the kit self-check (public/visual-kit/audit.js) until a look is posted, and the look carries the on-screen PNG when the iframe is fully in view inside the desktop shell (else none),
  *        the kit's report and the diagnostics it saw, for visual_look. A page that never finishes drawing is looked at too: the report is { failed, errors: [the first diagnostic] }, so
- *        visual_look tells the model its page is broken instead of that the view is closed. The 15 seconds count only while the window is visible: a hidden or occluded WKWebView stops
+ *        visual_look tells the model its page is broken instead of that the view is closed. The 15 seconds count only while the window is visible: a hidden or occluded WebView stops
  *        requestAnimationFrame, so the kit's rendered() waits, and a deadline that falls while document.hidden starts a fresh 15 seconds at the next visibilitychange instead of
  *        telling the model a working page is broken (GLM's bb run, 2026-11-30: three such false failures behind another window). A loop the service's guard breaks off (lumen:diag with source loop, the reason naming the line
  *        of the original page) is looked at at once, audited version or not, before or after drawing, once per document; a failure look still goes out without a PNG when the
@@ -26,9 +26,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { invoke, isTauri } from '@tauri-apps/api/core'
 import { useT } from '../../i18n/index.ts'
 import { MODEL_TEXT } from '../../i18n/locales/model.ts'
+import { desktop } from '../../shell/desktop.ts'
 import type { LumenApi } from '../../mastra/data/client.ts'
 import { openVisual, placeBet, postVisualLook, visualOpened, type Visual, type VisualBet, type VisualOpen } from '../../mastra/data/visuals.ts'
 import { DeskObject } from '../../mastra/studio/objects/DeskObject'
@@ -72,10 +72,11 @@ function useScheme(): VisualTheme {
 }
 
 async function snapshot(frame: HTMLIFrameElement): Promise<string | null> {
-  if (!isTauri()) return null
+  const shell = desktop()
+  if (!shell) return null
   const rect = frame.getBoundingClientRect()
   if (rect.left < 0 || rect.top < 0 || rect.right > window.innerWidth || rect.bottom > window.innerHeight || rect.width < 1 || rect.height < 1) return null
-  const png = await invoke<string>('visual_snapshot', { x: rect.left, y: rect.top, width: rect.width, height: rect.height }).catch(() => null)
+  const png = await shell.visualSnapshot({ x: rect.left, y: rect.top, width: rect.width, height: rect.height }).catch(() => null)
   return png ? `data:image/png;base64,${png}` : null
 }
 

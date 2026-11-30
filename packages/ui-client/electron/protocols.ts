@@ -1,6 +1,6 @@
 /**
- * [INPUT]: node:crypto sha256 and node:fs/promises; the built web bundle directory (dist/); scripts the trusted page registers through widget IPC
- * [OUTPUT]: APP_SCHEME/APP_ORIGIN/WIDGET_SCHEME, CSP, PRIVILEGED_SCHEMES, externalUrl (http(s) only, no control characters), isAppUrl (Node's URL gives custom schemes the origin "null", so protocol and host are compared), cspFor(html), appFile(dist, url), WidgetScripts, widgetResponse
+ * [INPUT]: node:crypto sha256 and node:fs/promises; the built web bundle directory (dist/); scripts the trusted page registers through widget IPC; VISUAL_SCHEME from src/components/visual/frame.ts
+ * [OUTPUT]: APP_SCHEME/APP_ORIGIN/WIDGET_SCHEME, CSP, PRIVILEGED_SCHEMES (all three custom schemes, lumenvisual: standard so the page's module imports are CORS requests), externalUrl (http(s) only, no control characters), isAppUrl (Node's URL gives custom schemes the origin "null", so protocol and host are compared), cspFor(html), mimeType, readInside(root, relative) (no .., no escape, regular files only; visual.ts reuses it), appFile(dist, url), WidgetScripts, widgetResponse
  * [POS]: the shell's two custom schemes without Electron imports, so tests reach them in plain Node. main.ts binds them to the window's session.
  *        lumen://app serves dist (inside the read-only app.asar, so paths are resolved, not realpath'd: asar has no realpath) with the Tauri-era CSP as a response header; every HTML also gets the sha256 of its inline scripts, as Tauri did,
  *        so the widget receiver's own script runs while page-made inline scripts stay blocked. lumenwidget:// serves only registered bytes.
@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
+import { VISUAL_SCHEME } from '../src/components/visual/frame.ts'
 
 export const APP_SCHEME = 'lumen'
 export const APP_ORIGIN = `${APP_SCHEME}://app`
@@ -19,6 +20,7 @@ export const CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; i
 export const PRIVILEGED_SCHEMES = [
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true } },
   { scheme: WIDGET_SCHEME, privileges: { secure: true, corsEnabled: true } },
+  { scheme: VISUAL_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
 ]
 
 const MIME: Record<string, string> = {
@@ -50,16 +52,25 @@ export function externalUrl(url: unknown): string {
   return new URL(href).href
 }
 
-export async function appFile(dist: string, url: string): Promise<{ status: number; body?: Uint8Array; headers: Record<string, string> }> {
+export type FileResponse = { status: number; body?: Uint8Array; headers: Record<string, string> }
+
+export function mimeType(file: string): string {
+  return MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream'
+}
+
+export async function readInside(root: string, relative: string): Promise<Buffer | null> {
+  if (!relative || relative.split('/').some(part => part === '..' || part === '.') || relative.includes('\0')) return null
+  const base = path.resolve(root), file = path.resolve(base, relative)
+  if (!file.startsWith(base + path.sep)) return null
+  try { return (await stat(file)).isFile() ? await readFile(file) : null } catch { return null }
+}
+
+export async function appFile(dist: string, url: string): Promise<FileResponse> {
   if (!isAppUrl(url)) return { status: 404, headers: {} }
-  const parsed = new URL(url)
-  const relative = decodeURIComponent(parsed.pathname).replace(/^\/+/, '') || 'index.html'
-  if (relative.split('/').some(part => part === '..' || part === '.') || relative.includes('\0')) return { status: 404, headers: {} }
-  const root = path.resolve(dist), file = path.resolve(root, relative)
-  if (!file.startsWith(root + path.sep)) return { status: 404, headers: {} }
-  try { if (!(await stat(file)).isFile()) return { status: 404, headers: {} } } catch { return { status: 404, headers: {} } }
-  const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream'
-  const body = await readFile(file)
+  const relative = decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '') || 'index.html'
+  const body = await readInside(dist, relative)
+  if (!body) return { status: 404, headers: {} }
+  const type = mimeType(relative)
   const headers: Record<string, string> = { 'Content-Type': type }
   if (type.startsWith('text/html')) headers['Content-Security-Policy'] = cspFor(body.toString('utf8'))
   return { status: 200, body, headers }

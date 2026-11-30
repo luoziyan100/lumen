@@ -1,8 +1,8 @@
 /**
- * [INPUT]: electron/connection.ts, files.ts, skills.ts, protocols.ts, locale.ts (the shell modules free of Electron imports); real temp files, symlinks and a loopback listener
+ * [INPUT]: electron/connection.ts, files.ts, skills.ts, protocols.ts, locale.ts, visual.ts (the shell modules free of Electron imports); real temp files, symlinks and a loopback listener
  * [OUTPUT]: the Electron shell's security limits in plain Node: root choice and wake policy, private discovery, loopback-only endpoints; workspace and library
  *           path checks (escape, .., symlink, special file, item id), save limits (8 MiB JSON, 25 MiB bytes), safe names; skill packages (layout, exec bit, links, 32 MiB);
- *           the CSP equal to the Tauri one with inline-script hashes only, lumen:// path traversal, widget script store bounds; external links http(s) only; native text table
+ *           the CSP equal to the Tauri one with inline-script hashes only, lumen:// path traversal, widget script store bounds; lumenvisual:// allowlist (receiver, kit .js/.css single names, exact vendor files and the d3 shell, single font names under a vendor dir) with ACAO null, snapshot rectangle bounds; external links http(s) only; native text table
  * [POS]: the unit half of the shell's security evidence; the packaged-app half (frames, preload reach, navigation, CSP in the running page) is scripts/desktop/assert-shell.mts
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -17,6 +17,7 @@ import { diagnosticContent, libraryFile, readableFile, safeName, validItemId, wo
 import { SKILL_LIMITS, readSkillFile, readSkillFolder } from '../electron/skills.ts'
 import { CSP, WidgetScripts, appFile, cspFor, externalUrl, isAppUrl, widgetResponse } from '../electron/protocols.ts'
 import { nativeText, nativeTextIn, parseLocale, setLocale } from '../electron/locale.ts'
+import { isVisualReceiver, kitServed, snapshotRect, visualResponse } from '../electron/visual.ts'
 
 const TAURI_CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self' lumenvisual:"
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `lumen-el-${name}-`)))
@@ -202,6 +203,49 @@ test('lumen://app serves only files under dist, with the CSP on HTML', async () 
   assert.ok(isAppUrl('lumen://app/index.html'))
   for (const url of ['lumen://evil/', 'lumen://app:81/', 'http://app/', 'lumenwidget://app/', 'not a url']) assert.equal(isAppUrl(url), false, url)
   rmSync(dist, { recursive: true, force: true }); rmSync(join(dist, '..', 'secret.txt'), { force: true })
+})
+
+test('lumenvisual://localhost serves the receiver, the kit and the listed vendor files only, all with ACAO null', async () => {
+  const dist = temp('visual'), kit = join(dist, 'visual-kit')
+  for (const dir of ['vendor/three', 'vendor/katex/fonts', 'vendor/katex/fonts/sub', 'vendor/d3', 'vendor/extra']) mkdirSync(join(kit, dir), { recursive: true })
+  for (const file of ['receiver.js', 'kit.css', 'CLAUDE.md', 'vendor/three/three.module.js', 'vendor/three/other.js', 'vendor/d3.mjs', 'vendor/d3/d3.min.js', 'vendor/katex/fonts/KaTeX_Main-Regular.woff2', 'vendor/katex/fonts/sub/x.woff2', 'vendor/extra/x.js']) writeFileSync(join(kit, file), 'x')
+  writeFileSync(join(dist, 'index.html'), 'app')
+  const template = '<script src="%ORIGIN%/visual-kit/receiver.js"></script>'
+  const receiver = await visualResponse(dist, template, 'lumenvisual://localhost/visual-receiver.html')
+  assert.equal(receiver.status, 200)
+  assert.equal(Buffer.from(receiver.body!).toString(), '<script src="lumenvisual://localhost/visual-kit/receiver.js"></script>')
+  assert.equal(receiver.headers['Access-Control-Allow-Origin'], 'null')
+  for (const rel of ['receiver.js', 'kit.css', 'vendor/three/three.module.js', 'vendor/d3.mjs', 'vendor/d3/d3.min.js', 'vendor/katex/fonts/KaTeX_Main-Regular.woff2']) {
+    const answer = await visualResponse(dist, template, `lumenvisual://localhost/visual-kit/${rel}`)
+    assert.equal(answer.status, 200, rel)
+    assert.equal(answer.headers['Access-Control-Allow-Origin'], 'null', rel)
+  }
+  assert.equal((await visualResponse(dist, template, 'lumenvisual://localhost/visual-kit/vendor/katex/fonts/KaTeX_Main-Regular.woff2')).headers['Content-Type'], 'font/woff2')
+  for (const url of ['lumenvisual://localhost/visual-kit/CLAUDE.md', 'lumenvisual://localhost/visual-kit/vendor/three/other.js', 'lumenvisual://localhost/visual-kit/vendor/extra/x.js',
+    'lumenvisual://localhost/visual-kit/vendor/katex/fonts/sub/x.woff2', 'lumenvisual://localhost/visual-kit/../index.html', 'lumenvisual://localhost/visual-kit/%2e%2e/index.html',
+    'lumenvisual://localhost/visual-kit/vendor/katex/fonts/..%2F..%2F..%2Findex.html', 'lumenvisual://localhost/index.html', 'lumenvisual://evil/visual-receiver.html',
+    'lumenvisual://localhost/visual-kit/missing.js', 'lumenvisual://localhost/visual-kit/%E0%A4%A.js', 'lumen://app/visual-receiver.html']) {
+    const answer = await visualResponse(dist, template, url)
+    assert.equal(answer.status, 404, url)
+    assert.equal(answer.body, undefined, url)
+  }
+  assert.ok(kitServed('stage.js') && kitServed('kit.css') && kitServed('vendor/katex/fonts/KaTeX_AMS-Regular.ttf'))
+  for (const rel of ['CLAUDE.md', 'sub/stage.js', '..js', '.hidden.js', 'vendor/katex/fonts/', 'vendor/katex/fonts/..', 'vendor/katex/fonts/x.js', 'vendor/katex/fonts/sub/x.woff2', 'vendor/three/other.js', 'vendor/x.js']) {
+    assert.equal(kitServed(rel), false, rel)
+  }
+  assert.ok(isVisualReceiver('lumenvisual://localhost/visual-receiver.html'))
+  for (const url of ['lumenvisual://localhost/visual-receiver.html?x=1', 'lumenvisual://localhost/visual-kit/receiver.js', 'lumenvisual://other/visual-receiver.html', 'lumen://app/visual-receiver.html', 'http://localhost/visual-receiver.html', 'nope']) {
+    assert.equal(isVisualReceiver(url), false, url)
+  }
+  rmSync(dist, { recursive: true, force: true })
+})
+
+test('visual snapshot: finite rectangles inside 4096 per side only, rounded for capturePage', () => {
+  assert.deepEqual(snapshotRect({ x: 10.4, y: 0, width: 600.6, height: 400 }), { x: 10, y: 0, width: 601, height: 400 })
+  for (const bad of [null, {}, { x: -1, y: 0, width: 10, height: 10 }, { x: 0, y: 0, width: 0.5, height: 10 }, { x: 0, y: 0, width: 4097, height: 10 },
+    { x: 0, y: 0, width: NaN, height: 10 }, { x: '0', y: 0, width: 10, height: 10 }, { x: 0, y: 0, width: Infinity, height: 10 }]) {
+    assert.throws(() => snapshotRect(bad), /invalid rectangle/, JSON.stringify(bad))
+  }
 })
 
 test('widget scripts: only registered bytes, 256 KiB each, 64 kept', () => {

@@ -2,6 +2,7 @@
  * [INPUT]: a packaged test copy of the shell (APP, never the formal identity: the script refuses a userData that is not LumenEl), an isolated root (ROOT, /tmp/lumen-el-* only)
  *          served by desktop-fixture.ts which this script starts and restarts; Playwright's _electron driver (main-process evaluate, frames)
  * [OUTPUT]: PASS/FAIL lines and shell-assert.json in OUT: storage location; trust (the top page has window.lumen and the identity, the sandboxed widget frame has neither and cannot reach parent);
+ *           the visual origin (receiver, kit, listed vendor files and a KaTeX font answer 200 with ACAO null, the rest 404; a frame loads only the receiver; visualSnapshot gives a PNG of the asked rectangle);
  *           bridge refusals (paths, .., ids, sizes, non-http links) with no dialog or system open reached; navigation and window.open kept out and handed to the browser;
  *           CSP (header equals the Tauri CSP, injected inline script and eval blocked, lumenwidget: scripts run in the widget); window title, title bar buttons (read through System Events), theme and native dialog language;
  *           lifecycle (close hides, reopen through `open` shows, the quit Apple event ends the process); the retry entry when the service is down, then a restarted service with a new token
@@ -68,7 +69,7 @@ check('storage: partition', await app.evaluate(({ BrowserWindow }) => BrowserWin
 
 // ---- Trust: identity only in the top page ----
 const top = await page.evaluate(() => { const shell = (window as unknown as { lumen?: { connection(): { baseUrl: string; token: string } } }).lumen; return { type: typeof shell, keys: shell ? Object.keys(shell).sort() : [], connection: shell?.connection() } })
-check('trust: top page has window.lumen with the whitelist only', top.type === 'object' && top.keys.join() === 'connection,onConnection,openExternal,openLibraryItem,openWorkspaceFile,pickSkillPackage,putWidgetScript,refreshConnection,saveDiagnosticFile,saveWorkspaceFile,setLocale,setWindowTheme,setWindowTitle', top.keys)
+check('trust: top page has window.lumen with the whitelist only', top.type === 'object' && top.keys.join() === 'connection,onConnection,openExternal,openLibraryItem,openWorkspaceFile,pickSkillPackage,putWidgetScript,refreshConnection,saveDiagnosticFile,saveWorkspaceFile,setLocale,setWindowTheme,setWindowTitle,visualSnapshot', top.keys)
 check('trust: top page identity equals the private discovery', top.connection?.token === discovery().token && top.connection?.baseUrl === discovery().baseUrl)
 check('trust: no Node or Electron in the page', await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require === 'undefined' && typeof (window as unknown as { process?: unknown }).process === 'undefined'))
 await page.waitForFunction(() => document.querySelectorAll('iframe').length > 0, null, { timeout: 15_000 })
@@ -117,6 +118,9 @@ const refusals = await page.evaluate(async () => {
     externalScript: await attempt(() => shell.openExternal!('javascript:alert(1)')),
     widgetTooBig: await attempt(() => shell.putWidgetScript!('x'.repeat(256 * 1024 + 1))),
     themeType: await attempt(() => shell.setWindowTheme!('dark')),
+    snapshotNegative: await attempt(() => shell.visualSnapshot!({ x: -1, y: 0, width: 10, height: 10 })),
+    snapshotHuge: await attempt(() => shell.visualSnapshot!({ x: 0, y: 0, width: 4097, height: 10 })),
+    snapshotNaN: await attempt(() => shell.visualSnapshot!({ x: 0, y: 0, width: NaN, height: 10 })),
   }
 })
 check('bridge: every bad argument is refused', Object.values(refusals).every(value => value !== 'accepted'), refusals)
@@ -131,6 +135,25 @@ const opened = await recorded(app)
 check('bridge: a real library id opens exactly library/<id>/<file>', opened.openedPaths.length === 1 && [`${ROOT}/library/${library}/`, `/private${ROOT}/library/${library}/`].some(prefix => opened.openedPaths[0]!.startsWith(prefix)), opened.openedPaths)
 await page.evaluate(() => (window as unknown as { lumen: { saveDiagnosticFile(n: string, c: string): Promise<unknown> } }).lumen.saveDiagnosticFile('../../d.json', '{"ok":true}'))
 check('bridge: a valid diagnostic save opens the dialog, cancel writes nothing', (await recorded(app)).saves.length === 1)
+
+// ---- Visual origin: lumenvisual://localhost serves the receiver and the listed kit only; frames reach only the receiver ----
+const KIT = 'lumenvisual://localhost/visual-kit/'
+const served = await app.evaluate(async ({ BrowserWindow }, urls) => {
+  const session = BrowserWindow.getAllWindows()[0]!.webContents.session
+  return Promise.all(urls.map(async url => { const answer = await session.fetch(url); return { url, status: answer.status, acao: answer.headers.get('access-control-allow-origin') } }))
+}, ['lumenvisual://localhost/visual-receiver.html', `${KIT}stage.js`, `${KIT}kit.css`, `${KIT}vendor/three/three.module.js`, `${KIT}vendor/d3.mjs`, `${KIT}vendor/katex/fonts/KaTeX_Main-Regular.woff2`,
+  `${KIT}CLAUDE.md`, `${KIT}vendor/katex/katex.js`, `${KIT}../index.html`, `${KIT}%2e%2e/index.html`, 'lumenvisual://localhost/index.html', 'lumenvisual://other/visual-receiver.html'])
+check('visual: the receiver, kit files, listed vendor files, the d3 shell and a KaTeX font answer 200 with Access-Control-Allow-Origin: null', served.slice(0, 6).every(answer => answer.status === 200 && answer.acao === 'null'), served.slice(0, 6))
+check('visual: unlisted files, other vendor files, .. and other paths or hosts answer 404', served.slice(6).every(answer => answer.status === 404), served.slice(6))
+await page.evaluate(urls => urls.forEach(url => { const frame = document.createElement('iframe'); frame.sandbox.add('allow-scripts'); frame.src = url; frame.className = 'probe-visual'; document.body.append(frame) }),
+  ['lumenvisual://localhost/visual-receiver.html', `${KIT}stage.js`])
+await page.waitForTimeout(1500)
+const visualFrames = page.frames().map(frame => frame.url()).filter(url => url.startsWith('lumenvisual:'))
+await page.evaluate(() => document.querySelectorAll('.probe-visual').forEach(frame => frame.remove()))
+check('visual: a frame may load the receiver and nothing else on lumenvisual:', visualFrames.length === 1 && visualFrames[0] === 'lumenvisual://localhost/visual-receiver.html', visualFrames)
+const shot = await page.evaluate(() => (window as unknown as { lumen: { visualSnapshot(rect: object): Promise<string> } }).lumen.visualSnapshot({ x: 10, y: 20, width: 300, height: 200 }))
+const png = Buffer.from(shot, 'base64'), scale = await app.evaluate(({ screen, BrowserWindow }) => screen.getDisplayMatching(BrowserWindow.getAllWindows()[0]!.getBounds()).scaleFactor)
+check('visual: visualSnapshot returns a PNG of exactly the asked rectangle', png.subarray(1, 4).toString() === 'PNG' && png.readUInt32BE(16) === 300 * scale && png.readUInt32BE(20) === 200 * scale, { width: png.readUInt32BE(16), height: png.readUInt32BE(20), scale })
 
 // ---- Navigation and new windows ----
 await page.evaluate(() => { location.href = 'https://example.com/navigate' })

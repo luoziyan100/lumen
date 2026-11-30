@@ -1,18 +1,22 @@
 /**
- * [INPUT]: Electron app/BrowserWindow/session/protocol/Menu/shell; connection.ts for discovery; protocols.ts for lumen:// and lumenwidget://; ipc.ts for the bridge's handlers
- * [OUTPUT]: the desktop process: one 1160×800 window with macOS sidebar vibrancy, close-to-hide, Dock reopen, ⌘Q quit; trusted-page navigation guard; background discovery refresh
+ * [INPUT]: Electron app/BrowserWindow/session/protocol/Menu/shell; connection.ts for discovery; protocols.ts for lumen:// and lumenwidget://; visual.ts and src/components/visual/receiver.html for lumenvisual://; ipc.ts for the bridge's handlers
+ * [OUTPUT]: the desktop process: one 1160×800 window with macOS sidebar vibrancy, close-to-hide, Dock reopen, ⌘Q quit; trusted-page navigation guard (frames: trusted pages, about:blank/srcdoc, the visual receiver); background discovery refresh
  * [POS]: the thin shell's entry. It never owns the Mastra service (launchd does); it finds it, hands the identity to the trusted top page only,
  *        and keeps every other page, frame and window out. An explicit data root gets its own persistent partition, as Tauri's per-root WebKit store did.
- *        IsolateSandboxedIframes is pinned on (Electron 45 already defaults to it): an opaque-origin widget runs in its own renderer, so `while (true) {}` there leaves this page answering
+ *        IsolateSandboxedIframes is pinned on (Electron 45 already defaults to it): an opaque-origin widget runs in its own renderer, so `while (true) {}` there leaves this page answering.
+ *        The visual page (lumenvisual://localhost) is another site, so it gets its own renderer too
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { app, BrowserWindow, Menu, protocol, session, shell, type Session } from 'electron'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { selectRoot, ServiceConnection, type Connection } from './connection.ts'
 import { APP_ORIGIN, APP_SCHEME, PRIVILEGED_SCHEMES, WIDGET_SCHEME, WidgetScripts, appFile, externalUrl, isAppUrl, widgetResponse } from './protocols.ts'
 import { registerBridge } from './ipc.ts'
+import { isVisualReceiver, visualResponse } from './visual.ts'
+import { VISUAL_SCHEME } from '../src/components/visual/frame.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const DEV_ORIGINS = ['http://localhost:5180', 'http://127.0.0.1:5180']
@@ -49,6 +53,7 @@ function partitionSession(): Session {
 
 function serve(target: Session) {
   const dist = path.join(app.getAppPath(), 'dist')
+  const receiver = readFileSync(path.join(app.getAppPath(), 'src/components/visual/receiver.html'), 'utf8')
   target.protocol.handle(APP_SCHEME, async request => {
     const file = await appFile(dist, request.url)
     return new Response(file.body ? new Uint8Array(file.body) : null, { status: file.status, headers: file.headers })
@@ -56,6 +61,10 @@ function serve(target: Session) {
   target.protocol.handle(WIDGET_SCHEME, request => {
     const result = widgetResponse(widgets, request.url)
     return new Response(result.body ?? null, { status: result.status, headers: result.headers })
+  })
+  target.protocol.handle(VISUAL_SCHEME, async request => {
+    const file = await visualResponse(dist, receiver, request.url)
+    return new Response(file.body ? new Uint8Array(file.body) : null, { status: file.status, headers: file.headers })
   })
   target.setPermissionRequestHandler((contents, permission, grant, details) => {
     grant(['clipboard-sanitized-write', 'fullscreen'].includes(permission) && details.isMainFrame && trustedPage(details.requestingUrl))
@@ -81,7 +90,7 @@ function guard(contents: Electron.WebContents) {
   contents.on('will-frame-navigate', event => {
     if (event.isMainFrame) return
     const url = event.url
-    if (url === 'about:blank' || url === 'about:srcdoc' || trustedPage(url)) return
+    if (url === 'about:blank' || url === 'about:srcdoc' || trustedPage(url) || isVisualReceiver(url)) return
     event.preventDefault()
   })
   contents.on('will-attach-webview', event => event.preventDefault())
