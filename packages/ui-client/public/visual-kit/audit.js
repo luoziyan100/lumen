@@ -1,7 +1,7 @@
 /**
  * [INPUT]: stage.js 的 kit 登记（moments、predictions、handles、shell、motion、setBasis、basisAudit、quietAudit）；check.js 的 report 与 runChecks
  * [OUTPUT]: audit() → 自检报告：size（容器与档位）、errors / warnings（文字）、numbers（来路分布与缺来路的数）、legend、overlaps、same、
- *           motion（步进条半步时有没有东西停在两端之间）、screen（每道未揭晓的题押注那一屏主画面与题目卡是否同时完整；已揭晓的看结果；narrow 档题目卡贴底，主画面顶边露在卡片上方即过，下部被盖住记 warning）、
+ *           motion（步进条半步时有没有东西停在两端之间）、screen（每道未揭晓的题押注那一屏主画面与题目卡是否同时完整；已揭晓的看结果；narrow 与 tiny 档题目卡贴底，主画面顶边露在卡片上方即过，下部被盖住记 warning）、
  *           type（字号底线：.lm-shell 里看得见的字按实际渲染大小不小于 TYPE_FLOOR_PX = 11px，上标、依据贴片、提示层不算；小了记 warning）、
  *           floor（「依据」关着时安静、推断/示意的常显上标、首屏底线）、basis（「依据」开着时每项都有框）、manipulations（每个参数、每个画面控件、相机改的是 data 还是 view）
  * [POS]: 舞台离线眼睛 look.mjs 的页内版（Lumen 里没有 Playwright 眼睛，检查全在页内），visual_look 经宿主把它交给模型。只在宿主说这一版还没自检过时跑一次，不押注（押注是用户的动作），
@@ -112,7 +112,7 @@ async function screens() {
     const stageEl = kit.shell?.stage?.() ?? document.querySelector('.lm-stage')
     const other = revealed ? (kit.shell?.size === 'tiny' ? full(kit.shell.note()) : full(p.result?.())) : full(p.card?.())
     let stageOk = full(stageEl), under = false
-    if (kit.shell?.size === 'narrow' && stageEl) {
+    if ((kit.shell?.size === 'narrow' || kit.shell?.size === 'tiny') && stageEl) {
       const r = stageEl.getBoundingClientRect(), slot = kit.shell.asks().getBoundingClientRect().top
       stageOk = r.top >= -2 && r.top < slot - 80
       under = r.bottom > slot + 2

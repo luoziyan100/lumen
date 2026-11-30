@@ -5,7 +5,7 @@
  *           scaled (.lm-fit has no transform), every visible text and every axis tick renders at 11px or more (superscript notes excepted), nothing overflows sideways, the page scrolls
  *           at its own size and the question slot sticks to the viewport's bottom edge; after scrolling to the end and betting, the stage's top edge is back on screen above the card and
  *           the card with its result is whole; the kit self-check of that first look has no error, its screen entry passes and its type floor finds no small text; light and dark;
- *           at 1100×760 with both panes open (the 626-wide centre, tiny tier) the page is not scaled either and its text keeps the same floor; then, with the version marked as left
+ *           at 1100×760 with both panes open (the 626-wide centre, tiny tier) the page is not scaled either, its text keeps the same floor and its question card sticks to the bottom too; then, with the version marked as left
  *           opening, each size and scheme shows only the one hung line with 请 AI 修正 and 仍然打开 (one version, so no 回到上一版) on one row; a screenshot of every pass and every hung row
  * [POS]: the B5 acceptance. It swaps the model network only and touches no product protocol.
  *        Run: node --experimental-strip-types ui-assert-visual-narrow.mts <evidence-dir> [--webkit] [--html page.html --spec spec.json]
@@ -83,8 +83,9 @@ try {
           JSON.stringify({ tier: report.size?.tier, errors: report.errors, warnings: report.warnings, screen: report.screen, type: report.type }))
       }
     } else {
-      check(`${tag}：中栏 ${before.width}px 是 ${before.tier} 档，不缩放，字与刻度不小于 ${FLOOR}px，无横向溢出`, !before.transform && before.smallest[0]!.px >= FLOOR && before.minTick >= FLOOR && !before.overflow,
-        JSON.stringify({ tier: before.tier, transform: before.transform, smallest: before.smallest, overflow: before.overflow }))
+      check(`${tag}：中栏 ${before.width}px 是 ${before.tier} 档，不缩放，字与刻度不小于 ${FLOOR}px，无横向溢出，题目卡贴在视口底边且整张露着`,
+        before.tier === 'tiny' && !before.transform && before.smallest[0]!.px >= FLOOR && before.minTick >= FLOOR && !before.overflow && before.sticky === 'sticky' && before.card.top >= 0 && before.card.bottom <= before.height + 1,
+        JSON.stringify({ tier: before.tier, transform: before.transform, smallest: before.smallest, overflow: before.overflow, sticky: before.sticky, card: before.card, height: before.height }))
     }
     await context.close()
   }
