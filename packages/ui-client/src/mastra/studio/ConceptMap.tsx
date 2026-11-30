@@ -1,6 +1,6 @@
 /**
  * [INPUT]: useConcepts' state, concept-layout's three drawings and ELK placement, ConceptPanel and its jumps, i18n studio.concepts, the map slot's DeskObject; the shell gives the paper last shown in Reading and the topic's material titles
- * [OUTPUT]: ConceptMap: the Concept map view — the drawing switch (bill of materials / supply chain / all), one SVG map that pans by drag or wheel and zooms by pinch or ctrl+wheel around the pointer (0.4–2, opening at 1, never fit to width; it opens centred on the focus, clamped so a map wider than the stage leaves no empty edge, and re-centres when the stage resizes until the person pans; the scene keys on the paper's title string, not the shell's per-render title map, so a shell re-render never re-lays the map and throws away a pan),
+ * [OUTPUT]: ConceptMap: the Concept map view — the drawing switch (bill of materials / supply chain / all), one SVG map that pans by drag or wheel and zooms by pinch or ctrl+wheel around the pointer (0.4–2, opening at 1, never fit to width; it opens on the drawn content box, not ELK's padded bounds: content that fits is centred whole, wider content centres the focus clamped so the content's edge stays within 16px of the stage's, and it re-centres when the stage resizes until the person pans; the scene keys on the paper's title string, not the shell's per-render title map, so a shell re-render never re-lays the map and throws away a pan),
  *           nodes as labelled boxes (12px labels; external papers in a dashed frame, the paper in the middle of its bill of materials on paper, depth as a deeper tint, the 「你的」 mark, the selected outlined),
  *           edges by kind and status (the bill's feed lines --text-muted, builds_on accent ink and thicker, alike warning with a ≈ at its middle and no arrow; sourced solid, conjecture dashed; rounded orthogonal routes), each edge a focusable group whose
  *           data-tip sentence (「RoFormer 用到了 自注意力」, · 猜想 for a conjecture, from i18n edgeTip) the app's one tooltip layer (components/Tips) shows on hover over a 10px hit stroke or on keyboard focus, the right panel for the selected node; with no concept, the orrery alone, centred
@@ -18,6 +18,7 @@ import './concepts.css'
 
 const DRAWINGS: Drawing[] = ['bom', 'chain', 'all']
 const ZOOM = { min: 0.4, max: 2 }
+const INSET = 16
 interface Camera { x: number; y: number; k: number }
 
 function useCamera(placed: Placed | null, focus: string | null, host: HTMLDivElement | null) {
@@ -28,12 +29,12 @@ function useCamera(placed: Placed | null, focus: string | null, host: HTMLDivEle
     touched.current = false
     const centre = () => {
       if (touched.current || !host.clientWidth) return
-      const width = host.clientWidth, height = host.clientHeight, anchor = placed.nodes.find(node => node.id === focus)
-      const along = (size: number, room: number, at: number | undefined) => {
-        if (size <= room || at === undefined) return room / 2 - size / 2
-        return Math.min(0, Math.max(room - size, room / 2 - at))
+      const { content } = placed, anchor = placed.nodes.find(node => node.id === focus)
+      const along = (start: number, size: number, room: number, at: number | undefined) => {
+        if (size <= room || at === undefined) return room / 2 - (start + size / 2)
+        return Math.min(INSET - start, Math.max(room - INSET - start - size, room / 2 - at))
       }
-      setCamera({ x: along(placed.width, width, anchor && anchor.x + anchor.width / 2), y: along(placed.height, height, anchor && anchor.y + anchor.height / 2), k: 1 })
+      setCamera({ x: along(content.x, content.width, host.clientWidth, anchor && anchor.x + anchor.width / 2), y: along(content.y, content.height, host.clientHeight, anchor && anchor.y + anchor.height / 2), k: 1 })
     }
     centre()
     const resize = new ResizeObserver(centre)

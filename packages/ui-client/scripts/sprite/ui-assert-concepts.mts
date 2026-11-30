@@ -11,6 +11,7 @@
  *           with the old name among its aliases, and the fixture model's mention under the old name lands on the target; the hippocampus bill in all four sizes and modes has the paper plus 8 concepts with 8 feed, 3 builds_on and 2 alike lines,
  *           widths 1.25/2/1.5px with arrows on all but alike, which carries a ≈ at its middle; in the bill, all and the supply chain no route (sampled every 1.5px) enters a box other than its two ends;
  *           hovering 3px off a line of each kind (at a point no other line passes within 8px) and focusing one by keyboard (Alt+Tab in WebKit) show the Tips sentence for its kind and ends;
+ *           rev1: each drawing in each size opens with every node whole when the drawn content fits, else the focus whole and no lopsided cut (bill screenshots at the opening, before any hover pans), and the paper's seven used lines enter ≥ 8px apart;
  *           every skin × light/dark: each kind's computed stroke equals its §1.1 token and reaches ≥ 3:1 against the stage's composited background (table written to <evidence>/[webkit-]contrast.md); no script error
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; screenshots land in the evidence directory, never in the repo.
  *        Run: node --experimental-strip-types ui-assert-concepts.mts <evidence-dir> [--webkit]
@@ -250,6 +251,26 @@ async function rest(page) {
   await page.waitForTimeout(450)
 }
 
+const opening = (page, focus: string | null) => page.evaluate(focus => {
+  const stage = document.querySelector('.concept-stage')!.getBoundingClientRect()
+  const cover = [document.querySelector('.concept-drawings'), getComputedStyle(document.querySelector('.concept-panel') ?? document.body).position === 'absolute' ? document.querySelector('.concept-panel') : null]
+    .filter(Boolean).map(element => element!.getBoundingClientRect())
+  const nodes = [...document.querySelectorAll<SVGGElement>('.concept-node')].map(node => { const box = node.querySelector(':scope > rect')!.getBoundingClientRect(); return { id: node.getAttribute('data-id')!, label: node.getAttribute('aria-label')!, box } })
+  const parts = [...nodes.map(node => node.box), ...[...document.querySelectorAll('[data-testid=concept-edge]')].map(path => path.getBoundingClientRect())]
+  const content = { left: Math.min(...parts.map(b => b.left)), right: Math.max(...parts.map(b => b.right)), top: Math.min(...parts.map(b => b.top)), bottom: Math.max(...parts.map(b => b.bottom)) }
+  const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  const whole = (b: DOMRect) => b.left >= stage.left - 0.5 && b.right <= stage.right + 0.5 && b.top >= stage.top - 0.5 && b.bottom <= stage.bottom + 0.5 && !cover.some(c => overlaps(b, c))
+  const cut = nodes.filter(node => !whole(node.box))
+  const fits = content.right - content.left <= stage.width && content.bottom - content.top <= stage.height
+  const gap = { left: content.left - stage.left, right: stage.right - content.right }
+  const cutLeft = cut.some(node => node.box.left < stage.left - 0.5), cutRight = cut.some(node => node.box.right > stage.right + 0.5)
+  const lopsided = (gap.left > stage.width * 0.15 && cutRight) || (gap.right > stage.width * 0.15 && cutLeft)
+  const anchor = focus ? nodes.find(node => node.id === focus) : null
+  const ok = fits ? cut.length === 0 : !lopsided && (!anchor || whole(anchor.box))
+  const r = (v: number) => Math.round(v)
+  return { ok, fits, stage: [r(stage.width), r(stage.height)], content: [r(content.right - content.left), r(content.bottom - content.top)], gap: [r(gap.left), r(gap.right)], cut: cut.map(node => node.label), focus: anchor?.label ?? null }
+}, focus)
+
 try {
   {
     const { context, page, errors } = await open('zh', 1440, 900, false)
@@ -318,11 +339,15 @@ try {
     check(`${tag} 「你的」标记在用户原话出处的节点上`, JSON.stringify(styles.yours) === JSON.stringify(now.concepts.filter(node => node.depth.yours).map(node => node.id)), JSON.stringify(styles.yours))
     const overflow = await page.evaluate(() => [...document.querySelectorAll<SVGGElement>('.concept-node')].filter(node => node.querySelector(':scope > text')!.getBBox().width > node.querySelector<SVGRectElement>(':scope > rect')!.getBBox().width - 8).map(node => node.getAttribute('aria-label')))
     check(`${tag} 每个标签都在自己的框里（长标题截断）`, overflow.length === 0, JSON.stringify(overflow))
+    const bomOpen = await opening(page, `paper:${seeded.pdf}`)
+    check(`${tag} 物料清单开局每个节点完整可见（或焦点可见且不偏一侧）`, bomOpen.ok, JSON.stringify(bomOpen))
     await page.screenshot({ path: shot('bom') })
 
     await page.locator('.concept-drawings [role=tab]', { hasText: S.concepts.drawing.all }).click()
     await drawingIs(page, 'all'); await nodesDrawn(page)
     await page.waitForTimeout(200)
+    const allOpen = await opening(page, null)
+    check(`${tag} 「全部」开局每个节点完整可见（或不偏一侧）`, allOpen.ok, JSON.stringify(allOpen))
     const labels = await page.evaluate(() => [...document.querySelectorAll<SVGTextElement>('.concept-node > text')].map(text => parseFloat(getComputedStyle(text).fontSize) * (text.getScreenCTM()?.a ?? 0)))
     check(`${tag} 「全部」默认缩放下每个标签 ≥11px`, labels.length === now.concepts.length && labels.every(size => size >= 11), JSON.stringify(labels))
     await page.screenshot({ path: shot('all') })
@@ -429,6 +454,9 @@ try {
     await page.waitForSelector('.reading-section')
     await tab(page, S.views.map); await drawingIs(page, 'bom'); await nodesDrawn(page)
     await page.waitForTimeout(200)
+    const bomOpen = await opening(page, `paper:${seeded.hpc}`)
+    check(`${tag} 物料清单开局：内容放得下时每个节点完整可见；放不下时焦点可见，不会一侧留白超过 15% 另一侧切掉节点`, bomOpen.ok, JSON.stringify(bomOpen))
+    await page.screenshot({ path: shot('bom') })
     const edges = await edgeData(page), names = await nodeNames(page)
     const count = (tone: string) => edges.filter(edge => edge.tone === tone).length
     const roles = await page.$$eval('[data-testid=concept-node]', nodes => nodes.map(node => node.getAttribute('data-role')))
@@ -437,6 +465,9 @@ try {
     const widths = Object.fromEntries(['feeds', 'builds', 'alike'].map(tone => [tone, [...new Set(edges.filter(edge => edge.tone === tone).map(edge => edge.width))]]))
     check(`${tag} 线宽与端头：用到/提出 1.25px 有箭头，builds_on 2px 有箭头，alike 1.5px 无箭头、中点一个 ≈`, JSON.stringify(widths) === JSON.stringify({ feeds: ['1.25px'], builds: ['2px'], alike: ['1.5px'] })
       && edges.every(edge => edge.tone === 'alike' ? !edge.marker && edge.mark : !!edge.marker && !edge.mark), JSON.stringify({ widths, markers: edges.map(edge => [edge.tone, edge.marker, edge.mark]) }))
+    const entries = await page.$$eval('[data-testid=concept-edge][data-tone=feeds]', paths => paths.filter(path => path.getAttribute('data-to')!.startsWith('paper:')).map(path => { const end = path.getPointAtLength(path.getTotalLength()); return new DOMPoint(end.x, end.y).matrixTransform(path.getScreenCTM()!).y }).sort((a, b) => a - b))
+    const entryGaps = entries.slice(1).map((y, index) => Math.round((y - entries[index]!) * 10) / 10)
+    check(`${tag} 论文入口：7 条用到线的端点两两相距 ≥ 8px`, entries.length === 7 && entryGaps.every(gap => gap >= 8), JSON.stringify(entryGaps))
     const bomCross = await routesCross(page)
     check(`${tag} 物料清单：每条线都不进入不在它两端的节点框`, bomCross.edges === 13 && bomCross.hits.length === 0, JSON.stringify(bomCross))
     for (const tone of ['feeds', 'builds', 'alike']) {
@@ -454,11 +485,12 @@ try {
     check(`${tag} 键盘聚焦一条线，出同一句提示`, !!focused?.tip && keyed === focused.tip && keyed === expectedTip(S, edges.find(edge => edge.id === focused!.id)!, names), JSON.stringify({ focused, keyed }))
     await page.keyboard.press('Escape')
     await rest(page)
-    await page.screenshot({ path: shot('bom') })
     for (const drawing of ['all', 'chain'] as const) {
       if (drawing === 'all') await page.locator('.concept-drawings [role=tab]', { hasText: S.concepts.drawing.all }).click()
       else await page.locator(`.concept-node[aria-label="基于结构的推断"]`).click()
       await drawingIs(page, drawing); await nodesDrawn(page); await page.waitForTimeout(200)
+      const opened = await opening(page, drawing === 'chain' ? hpcGraph.find(node => node.name === '基于结构的推断')!.id : null)
+      check(`${tag} ${drawing}开局：内容放得下时每个节点完整可见；放不下时焦点可见，不会一侧留白超过 15% 另一侧切掉节点`, opened.ok, JSON.stringify(opened))
       const crossed = await routesCross(page)
       check(`${tag} ${drawing}：每条线都不进入不在它两端的节点框`, crossed.edges > 0 && crossed.hits.length === 0, JSON.stringify(crossed))
       await page.screenshot({ path: shot(drawing) })

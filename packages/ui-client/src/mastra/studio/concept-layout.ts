@@ -1,9 +1,9 @@
 /**
  * [INPUT]: the service's ConceptGraph (types from mastra-service studio/types.ts through data/client.ts); elkjs 0.9.3 (the bundled layered layout, no worker)
- * [OUTPUT]: Drawing, MapNode (label: the whole name; text: what fits), MapEdge (with its relation — uses, introduces, builds_on, alike — and its subject and object for the hover sentence), MapScene, Placed, Point, Box;
+ * [OUTPUT]: Drawing, MapNode (label: the whole name; text: what fits), MapEdge (with its relation — uses, introduces, builds_on, alike — and its subject and object for the hover sentence), MapScene, Placed (with content: the box of every node, route, 「你的」 mark and ≈, which the camera opens on), Point, Box;
  *           defaultDrawing; fitLabel; the three drawings of one graph: bomScene (one paper: the concepts it used on the left, the ones it introduced on the right,
  *           the external papers it cites on the far left, the paper in the middle), chainScene (one concept in the middle, everything it transitively builds on to the left, everything
- *           built on it to the right, its alike neighbours beside it) and allScene (every drawn node and edge); placeScene (ELK layered, left to right, orthogonal routes, every edge in the layering);
+ *           built on it to the right, its alike neighbours beside it) and allScene (every drawn node and edge); placeScene (ELK layered, left to right, orthogonal routes, every edge in the layering, each node sized to its ports 10px apart so lines into one node enter apart);
  *           midpoint (half the length along a route, for the alike mark); crossings (every route segment that enters a box other than its two ends)
  * [POS]: the concept map's pure rules, outside React so tests run them; ConceptMap only draws what these return. Flow runs upstream to downstream: builds_on(from X, to Y) is drawn Y → X.
  *        A concept is the paper's product only when one of its mentions on that paper says introduced (the model's call, introducedIn); every other concept the paper mentions is used, rows from before
@@ -23,10 +23,10 @@ export interface MapEdge { id: string; from: string; to: string; line: 'solid' |
 export interface Point { x: number; y: number }
 export interface Box { id: string; x: number; y: number; width: number; height: number }
 export interface MapScene { drawing: Drawing; nodes: MapNode[]; edges: MapEdge[]; selected: string | null }
-export interface Placed { nodes: (MapNode & Box)[]; edges: (MapEdge & { points: Point[] })[]; width: number; height: number }
+export interface Placed { nodes: (MapNode & Box)[]; edges: (MapEdge & { points: Point[] })[]; content: Omit<Box, 'id'> }
 
 export const LABEL_PX = 12
-const NODE_H = 32, PAD_X = 14, MARGIN = 24, MAX_W = 260
+const NODE_H = 32, PAD_X = 14, MARGIN = 24, MAX_W = 260, PORT_GAP = 10, MARK_RISE = 8, ALIKE_R = 7
 const glyph = (char: string) => /[⺀-￯]/.test(char) ? LABEL_PX : LABEL_PX * 0.6
 
 export function fitLabel(label: string) {
@@ -124,7 +124,10 @@ export async function placeScene(scene: MapScene): Promise<Placed> {
     layoutOptions: { 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.edgeRouting': 'ORTHOGONAL', 'elk.spacing.nodeNode': '20', 'elk.layered.spacing.nodeNodeBetweenLayers': '56',
       'elk.spacing.edgeNode': '14', 'elk.layered.spacing.edgeNodeBetweenLayers': '14',
       'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES', 'elk.padding': `[top=${MARGIN},left=${MARGIN},bottom=${MARGIN},right=${MARGIN}]` },
-    children: scene.nodes.map(node => ({ id: node.id, width: labelWidth(node.label), height: NODE_H })),
+    children: scene.nodes.map(node => {
+      const width = labelWidth(node.label)
+      return { id: node.id, width, height: NODE_H, layoutOptions: { 'elk.nodeSize.constraints': '[PORTS, MINIMUM_SIZE]', 'elk.nodeSize.minimum': `(${width},${NODE_H})`, 'elk.spacing.portPort': `${PORT_GAP}` } }
+    }),
     edges: scene.edges.map(edge => { const [source, target] = along(edge, rank); return { id: edge.id, sources: [source!], targets: [target!] } }),
   })
   const box = new Map((laid.children ?? []).map(child => [child.id, child]))
@@ -139,7 +142,16 @@ export async function placeScene(scene: MapScene): Promise<Placed> {
     const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]
     return [{ ...edge, points: along(edge, rank)[0] === edge.from ? points : points.reverse() }]
   })
-  return { nodes, edges, width: laid.width ?? 0, height: laid.height ?? 0 }
+  return { nodes, edges, content: contentBox(nodes, edges) }
+}
+
+function contentBox(nodes: Placed['nodes'], edges: Placed['edges']): Omit<Box, 'id'> {
+  const boxes = [...nodes.map(node => ({ left: node.x, top: node.y - (node.yours ? MARK_RISE : 0), right: node.x + node.width, bottom: node.y + node.height })),
+    ...edges.flatMap(edge => edge.points.map(point => ({ left: point.x, top: point.y, right: point.x, bottom: point.y }))),
+    ...edges.filter(edge => edge.tone === 'alike').map(edge => { const at = midpoint(edge.points); return { left: at.x - ALIKE_R, top: at.y - ALIKE_R, right: at.x + ALIKE_R, bottom: at.y + ALIKE_R } })]
+  if (!boxes.length) return { x: 0, y: 0, width: 0, height: 0 }
+  const left = Math.min(...boxes.map(box => box.left)), top = Math.min(...boxes.map(box => box.top))
+  return { x: left, y: top, width: Math.max(...boxes.map(box => box.right)) - left, height: Math.max(...boxes.map(box => box.bottom)) - top }
 }
 
 export function midpoint(points: Point[]): Point {
