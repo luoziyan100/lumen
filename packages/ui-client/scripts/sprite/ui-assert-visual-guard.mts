@@ -6,9 +6,11 @@
  *           「循环超过 1 秒被打断」 with the page's own line and column within 2 seconds of the loop starting, the host then switches views within 1 second, and the failure look carries the line;
  *           the breaker: a version left marked opening (the app froze on it) is not run, the 「这一版卡住了」 line shows with 回到上一版 / 请 AI 修正 / 仍然打开, one look { failed, hung } is posted;
  *           回到上一版 opens the working version as usual; 仍然打开 runs the hung one, and a mark left again is caught again on the next open; a new version is untouched by the old mark;
- *           an open answered 409 (the shown version went stale) runs nothing and refetches before opening;
+ *           an open answered 409 (the shown version went stale) runs nothing and refetches before opening (the refetch is held 1.5 s so the stale open always comes first);
  *           the live theme: switching the app to dark and back repaints visual-fixture-page's THEME_PAGE in the same document (same birth token, the param kept, one repaint per switch),
- *           its canvas takes the theme's red through stage.color and its SVG fill="var(--lm-blue)" follows
+ *           its canvas takes the theme's red through stage.color and its SVG fill="var(--lm-blue)" follows;
+ *           occlusion: with the host document hidden and the page's requestAnimationFrame held (what a WKWebView behind another window does), a fresh version that cannot finish
+ *           drawing gets no failure look and no failure line past the 15 seconds; once visible again it draws and its look is a pass with no error
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; it writes the breaker's mark through the service's own store to stand in for a frozen app.
  *        The real freeze (an exponential recursion the guard cannot reach, the app killed and reopened) is proven in the packaged test app, not here.
  *        Run: node --experimental-strip-types ui-assert-visual-guard.mts <evidence-dir> [--webkit]
@@ -25,8 +27,22 @@ const useWebkit = process.argv.includes('--webkit')
 const prefix = useWebkit ? 'webkit-' : ''
 const ring = (name: string, html: string): FixtureVisual => ({ title: `圆上的点（${name}）`, html, data: RING_DATA, files: ['out/ring.json'], sealed: ['sealed/pick.json'], answers: RING_ANSWERS })
 const pages: Record<string, FixtureVisual> = Object.fromEntries([...Object.entries(LOOP_PAGES).map(([name, page]) => [name, ring(name, page.html)]),
-  ['ok2', ring('ok2', RING_PAGE)], ['ok3', ring('ok3', RING_PAGE)], ['theme', ring('theme', THEME_PAGE)]])
+  ['ok2', ring('ok2', RING_PAGE)], ['ok3', ring('ok3', RING_PAGE)], ['ok4', ring('ok4', RING_PAGE)], ['theme', ring('theme', THEME_PAGE)]])
 await mkdir(out, { recursive: true })
+const OCCLUDED = () => {
+  const w = window as unknown as { __show?: () => void; __release?: () => void; __held?: boolean }
+  if (window === window.top) {
+    let hidden = true
+    Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => hidden })
+    Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => hidden ? 'hidden' : 'visible' })
+    w.__show = () => { hidden = false; document.dispatchEvent(new Event('visibilitychange')) }
+    return
+  }
+  const held: FrameRequestCallback[] = [], raf = window.requestAnimationFrame.bind(window)
+  w.__held = true
+  window.requestAnimationFrame = fn => { if (w.__held) { held.push(fn); return 0 } return raf(fn) }
+  w.__release = () => { w.__held = false; held.splice(0).forEach(fn => raf(fn)) }
+}
 const h = await startVisualHarness({ root: process.env.LUMEN_ASSERT_ROOT ?? '/tmp/lumen-iso-guard', port: process.env.PORT ?? '5246', webkit: useWebkit, pages })
 const { S, studio, seeded, check, shownVersion, lookRow, tabLabel, frameOf, waitFor, closeSprite, messages, rendered, write } = h
 
@@ -149,6 +165,10 @@ try {
     if (method === 'POST' && /\/visuals\/[^/]+\/open$/.test(url)) seen.push(`open:${response.status()}:${JSON.parse(response.request().postData() ?? '{}').version}`)
     if (method === 'GET' && /\/visuals\/[^/?]+(\?|$)/.test(url)) seen.push('refetch')
   })
+  await page.route(url => /\/visuals\/[^/?]+(\?|$)/.test(url.pathname), async route => {
+    if (route.request().method() === 'GET') await new Promise(resolve => setTimeout(resolve, 1500))
+    await route.continue()
+  })
   await page.locator(tabLabel(S.views.reading)).click()
   const behind = await h.writeBehind('ok2')
   const mark = (await messages(page)).length
@@ -159,6 +179,23 @@ try {
   check(`${prefix}保险丝：显示的一版已过时（open 答 409）时不运行它，重取后打开新的一版`, staleAt >= 0 && next > staleAt && seen.slice(staleAt, next).includes('refetch') && hellos === 1, `${seen.join(' ')}；hello ${hellos} 次`)
   await writeFile(`${out}/${prefix}guard-messages.json`, JSON.stringify(await messages(page), null, 1))
   await context.close()
+
+  const hid = await h.openStudio({ width: 1440, height: 900 }, { init: OCCLUDED })
+  await hid.page.locator(tabLabel(S.views.visual)).click()
+  const hiddenVersion = await write(hid.page, 'ok4')
+  await closeSprite(hid.page)
+  await hid.page.waitForTimeout(17000)
+  const held = frameOf(hid.page)
+  const stalled = { frame: !!held, rendered: held ? await held.evaluate(() => (window as unknown as { __lumenKit?: { rendered?: boolean } }).__lumenKit?.rendered === true).catch(() => null) : null,
+    look: lookRow()?.version ?? null, failed: await hid.page.locator('.visual-failed').count() }
+  check(`${prefix}遮挡：窗口不可见（document.hidden，rAF 停）时页面没画完，15 秒到点也不判失败：没交 look，没有失败行`, stalled.frame && stalled.rendered === false && stalled.look !== hiddenVersion && stalled.failed === 0, JSON.stringify(stalled))
+  await hid.page.evaluate(() => (window as unknown as { __show: () => void }).__show())
+  await held!.evaluate(() => (window as unknown as { __release: () => void }).__release())
+  await rendered(hid.page, hiddenVersion)
+  const seenLook = JSON.parse(lookRow()!.report)
+  check(`${prefix}遮挡：重新可见后照常画完，交回的 look 不是失败、自检 0 错误`, !seenLook.failed && seenLook.errors.length === 0 && !(await hid.page.locator('.visual-failed').count()), JSON.stringify({ failed: seenLook.failed, errors: seenLook.errors }))
+  await hid.page.screenshot({ path: `${out}/${prefix}occluded-shown.png` })
+  await hid.context.close()
   await h.finish()
 } catch (error) {
   await h.finish(error)

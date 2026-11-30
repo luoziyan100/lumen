@@ -1,6 +1,6 @@
 /**
  * [INPUT]: visual-assert-harness (the fixture service, vite and the browser; 「PAGE:<name>」 writes a page through real run_code and visual_write) and visual-bb-page's BB_VISUAL, or with
- *          `--html <file>` a page a real model wrote (its data script, files and answers from `--spec <json>`); PORT default 5247, data root LUMEN_ASSERT_ROOT default /tmp/lumen-iso-narrow
+ *          `--html <file>` a page a real model wrote (its data script, files and answers from `--spec <json>`, its paper from `--pdf <file>` so its pins check); PORT default 5247, data root LUMEN_ASSERT_ROOT default /tmp/lumen-iso-narrow
  * [OUTPUT]: browser evidence for the narrow tier (2026-11-30; Chromium, or `--webkit`): at 1440×900 with both panes open (the 886-wide centre) the page is in the narrow tier and is not
  *           scaled (.lm-fit has no transform), every visible text and every axis tick renders at 11px or more (superscript notes excepted), nothing overflows sideways, the page scrolls
  *           at its own size and the question slot sticks to the viewport's bottom edge; after scrolling to the end and betting, the stage's top edge is back on screen above the card and
@@ -8,10 +8,11 @@
  *           at 1100×760 with both panes open (the 626-wide centre, tiny tier) the page is not scaled either, its text keeps the same floor and its question card sticks to the bottom too; then, with the version marked as left
  *           opening, each size and scheme shows only the one hung line with 请 AI 修正 and 仍然打开 (one version, so no 回到上一版) on one row; a screenshot of every pass and every hung row
  * [POS]: the B5 acceptance. It swaps the model network only and touches no product protocol.
- *        Run: node --experimental-strip-types ui-assert-visual-narrow.mts <evidence-dir> [--webkit] [--html page.html --spec spec.json]
+ *        Run: node --experimental-strip-types ui-assert-visual-narrow.mts <evidence-dir> [--webkit] [--html page.html --spec spec.json --pdf paper.pdf]
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { mkdir, readFile } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { BB_VISUAL } from './visual-bb-page.ts'
 import { TOPIC_ID, startVisualHarness, type FixtureVisual } from './visual-assert-harness.ts'
 
@@ -19,11 +20,11 @@ const out = process.argv[2]
 if (!out) throw new Error('evidence dir required')
 const flag = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined }
 const useWebkit = process.argv.includes('--webkit')
-const htmlFile = flag('--html'), specFile = flag('--spec')
+const htmlFile = flag('--html'), specFile = flag('--spec'), pdfFile = flag('--pdf')
 const visual: FixtureVisual = htmlFile && specFile ? { ...JSON.parse(await readFile(specFile, 'utf8')), html: await readFile(htmlFile, 'utf8') } : BB_VISUAL
 const prefix = `${useWebkit ? 'webkit-' : ''}${htmlFile ? 'model-' : 'fixture-'}`
 await mkdir(out, { recursive: true })
-const h = await startVisualHarness({ root: process.env.LUMEN_ASSERT_ROOT ?? '/tmp/lumen-iso-narrow', port: process.env.PORT ?? '5247', webkit: useWebkit, pages: { bb: visual } })
+const h = await startVisualHarness({ root: process.env.LUMEN_ASSERT_ROOT ?? '/tmp/lumen-iso-narrow', port: process.env.PORT ?? '5247', webkit: useWebkit, pages: { bb: visual }, pdf: pdfFile ? { name: basename(pdfFile), bytes: await readFile(pdfFile) } : undefined })
 const { S, check, lookRow, tabLabel, frameOf, waitFor, closeSprite, rendered, write } = h
 
 const FLOOR = 11

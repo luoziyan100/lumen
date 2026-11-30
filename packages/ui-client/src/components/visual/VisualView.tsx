@@ -9,7 +9,9 @@
  *        sends a bet to the service and hands the reveal back; lands 原文 through the reading's split reader; follows the app's light/dark. Each version is audited once per app: init asks the
  *        page for the kit self-check (public/visual-kit/audit.js) until a look is posted, and the look carries the on-screen PNG when the iframe is fully in view inside the Tauri shell (else none),
  *        the kit's report and the diagnostics it saw, for visual_look. A page that never finishes drawing is looked at too: the report is { failed, errors: [the first diagnostic] }, so
- *        visual_look tells the model its page is broken instead of that the view is closed. A loop the service's guard breaks off (lumen:diag with source loop, the reason naming the line
+ *        visual_look tells the model its page is broken instead of that the view is closed. The 15 seconds count only while the window is visible: a hidden or occluded WKWebView stops
+ *        requestAnimationFrame, so the kit's rendered() waits, and a deadline that falls while document.hidden starts a fresh 15 seconds at the next visibilitychange instead of
+ *        telling the model a working page is broken (GLM's bb run, 2026-11-30: three such false failures behind another window). A loop the service's guard breaks off (lumen:diag with source loop, the reason naming the line
  *        of the original page) is looked at at once, audited version or not, before or after drawing, once per document; a failure look still goes out without a PNG when the
  *        person left the view before the snapshot. Messages are taken
  *        only from its own iframe. A new version mounts a fresh document; nothing runs twice in one document. A light/dark change does not remount: it posts lumen:theme with the new
@@ -113,12 +115,17 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
     }
     const audit = !audited(visual)
     const post = (type: string, body: Record<string, unknown> = {}) => frame.current?.contentWindow?.postMessage({ type, ...body }, '*')
-    const stall = window.setTimeout(() => {
-      if (rendered) return
-      const reason = diagnostics[0] ?? 'stage.rendered() was never called'
-      onFailed(reason)
-      void look({ failed: true, errors: [reason], warnings: [] })
-    }, RENDER_MS)
+    let stall = 0
+    const arm = () => {
+      stall = window.setTimeout(() => {
+        if (rendered) return
+        if (document.hidden) { document.addEventListener('visibilitychange', arm, { once: true }); return }
+        const reason = diagnostics[0] ?? 'stage.rendered() was never called'
+        onFailed(reason)
+        void look({ failed: true, errors: [reason], warnings: [] })
+      }, RENDER_MS)
+    }
+    arm()
     onFailed(null)
     function broken(reason: string) {
       if (broke) return
@@ -169,7 +176,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
       }
     }
     window.addEventListener('message', onMessage)
-    return () => { window.removeEventListener('message', onMessage); clearTimeout(stall); clear() }
+    return () => { window.removeEventListener('message', onMessage); document.removeEventListener('visibilitychange', arm); clearTimeout(stall); clear() }
   }, [api, topicId, visual.id, visual.version, force, onFailed, onHung])
 
   return <iframe ref={frame} className="visual-frame" title={S.frame(visual.title)} sandbox="allow-scripts" src={receiverUrl()} />

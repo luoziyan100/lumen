@@ -4,7 +4,7 @@
  *           style.setProperty, cssText, setAttribute and d3's attr/style, Object.assign onto a style, a canvas fillStyle and markup inside a script string; a kit argument is refused
  *           only for a hex or a color function, since 'red' or 'ink-3' there is a theme name. Each refusal names the page line and the variable to use (var(--lm-*), stage.color(名)
  *           for a canvas, a theme name for the kit). transparent, currentColor, inherit, var() without a fixed fallback, url(#…), selectors, comments and data attributes pass
- * [POS]: the color rule's unit proof beside visuals.test.ts (which runs the handbook example through the same check); the theme switch in a running page is ui-assert-visual-colors.mts
+ * [POS]: the color rule's unit proof beside visuals.test.ts (which runs the handbook example through the same check); the theme switch in a running page is asserted in ui-assert-visual-guard.mts
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import test from 'node:test'

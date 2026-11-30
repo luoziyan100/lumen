@@ -1,9 +1,9 @@
 /**
  * [INPUT]: the service's createHttpService, lock and discovery; the test fixtures' controllable model, paged PDF and topic; the vite dev page; playwright-core from /tmp/lumen-s0-pw;
  *          assert-env's root and port guards; zh's studio catalog
- * [OUTPUT]: startVisualHarness({ root, port, webkit, pages }) → a running fixture service + vite + browser and the helpers a Visuals assert needs: write(page, name) (the model, cued by
+ * [OUTPUT]: startVisualHarness({ root, port, webkit, pages, pdf? }) → a running fixture service + vite + browser (pdf replaces the seeded circle PDF, so a real model's pins check against its own paper) and the helpers a Visuals assert needs: write(page, name) (the model, cued by
  *           「PAGE:<name>」, runs the page's data script with run_code and hands the page to visual_write), rendered(page, version), frameOf, waitFor, sayInSprite, closeSprite, tabLabel,
- *           messages (the host's received postMessages), shownVersion, lookRow, openStudio(viewport, { dark }) (a fresh context on the topic), writeBehind(name) (the same write from a server-side session the open page does not watch, so its shown version goes stale), check / results, and finish() that prints, stops everything and wipes the root;
+ *           messages (the host's received postMessages), shownVersion, lookRow, openStudio(viewport, { dark, init }) (a fresh context on the topic; init runs in every frame before any script), writeBehind(name) (the same write from a server-side session the open page does not watch, so its shown version goes stale), check / results, and finish() that prints, stops everything and wipes the root;
  *           FixtureVisual (a page with its data script, files and sealed answers)
  * [POS]: the shared bench of the frozen-fixture asserts (ui-assert-visual-guard.mts, ui-assert-visual-narrow.mts). It swaps the model network only and touches no product protocol;
  *        ui-assert-visuals.mts keeps its own model because its flow starts from the Materials row's 「做可视化」, not from a cue
@@ -27,7 +27,7 @@ type Message = { type: string; source?: string; message?: string; t: number }
 const EXE = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
 export const TOPIC = '护栏读书', TOPIC_ID = 'guard'
 
-export async function startVisualHarness({ root: wanted, port, webkit: useWebkit, pages }: { root: string; port: string; webkit: boolean; pages: Record<string, FixtureVisual> }) {
+export async function startVisualHarness({ root: wanted, port, webkit: useWebkit, pages, pdf }: { root: string; port: string; webkit: boolean; pages: Record<string, FixtureVisual>; pdf?: { name: string; bytes: Uint8Array } }) {
   const S = (await import('../../src/i18n/locales/zh.ts')).zh.studio
   const root = assertRoot(wanted)
   assertPortFree(port)
@@ -65,7 +65,7 @@ export async function startVisualHarness({ root: wanted, port, webkit: useWebkit
   await publishDiscovery(lock, `http://127.0.0.1:${(network.address() as { port: number }).port}`)
   const studio = service.application.studio
   ensureTopic({ studio }, TOPIC_ID, TOPIC)
-  seeded.pdf = (await studio.library.add({ name: 'circle.pdf', bytes: pagedPdf([[RING_QUOTE, 'The height of the point is the sine of the angle']]), addedBy: 'you' })).item.id
+  seeded.pdf = (await studio.library.add(pdf ? { ...pdf, addedBy: 'you' } : { name: 'circle.pdf', bytes: pagedPdf([[RING_QUOTE, 'The height of the point is the sine of the angle']]), addedBy: 'you' })).item.id
   studio.topics.reference(TOPIC_ID, seeded.pdf)
   studio.readings.write(TOPIC_ID, seeded.pdf, { title: '圆上的点', paragraphs: [{ text: '点沿着圆转，高度是角度的正弦。', source: { kind: 'paper', page: 1, quote: RING_QUOTE } }] }, { threadId: null, runId: null })
   const db = studio.db
@@ -123,10 +123,11 @@ export async function startVisualHarness({ root: wanted, port, webkit: useWebkit
     await waitFor(`the write of ${name}`, () => shownVersion() > before)
     return shownVersion()
   }
-  async function openStudio(viewport: { width: number; height: number }, { dark = false } = {}) {
+  async function openStudio(viewport: { width: number; height: number }, { dark = false, init }: { dark?: boolean; init?: () => void } = {}) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 2 })
     const page = await context.newPage()
     page.on('pageerror', () => {})
+    if (init) await page.addInitScript(init)
     await page.addInitScript(() => { if (window === window.top) localStorage.setItem('lumen:locale.v1', JSON.stringify({ version: 1, locale: 'zh' })) })
     if (dark) await page.addInitScript(() => { if (window === window.top) localStorage.setItem('lumen:appearance.v2', JSON.stringify({ version: 1, mode: 'dark', skinId: 'yan-clear', overlay: 0, blurPx: 0, latinFont: 'source-serif', cjkFont: 'wenkai', justify: false })) })
     await page.addInitScript(listen)
