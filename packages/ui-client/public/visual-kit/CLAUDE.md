@@ -5,7 +5,7 @@
 
 - `receiver.js`：接收页的唯一脚本。收到宿主的一份完整文档，就用 document.write 换掉自己。CSP 留在文档上，页面在它之下运行。
 - `stage.js`：kit 与宿主之间的唯一通道：hello、init、state、goto、bet、revealed、rendered 都经它收发。持有 `kit` 根对象与 `kit.setBasis`。init 带 `audit: true` 时，rendered() 先跑 audit.js，报告随 lumen:rendered 交出。
-- `audit.js`：页内自检，即舞台 look.mjs 的检查搬进页面。每版只跑一次，跑时页面隐身，动过的都复原。报告含档位、错误、数字来路、读法、同量、半步动态、押注同屏、底线、依据，以及每个参数、控件、相机改的是 data 还是 view。没有一处改 data 记 error（W1）。
+- `audit.js`：页内自检，即舞台 look.mjs 的检查搬进页面。每版只跑一次，跑时用 clip-path 让页面隐身，动过的都复原。不用 visibility：它会继承给每个元素，底线与依据的可见性判断就全判成看不见。报告含档位、错误、数字来路、读法、同量、半步动态、押注同屏、底线、依据，以及每个参数、控件、相机改的是 data 还是 view。没有一处改 data 记 error（W1）。
 - `check.js`：自检中心。report、runChecks、数字来路、读法覆盖、重叠、主画面占比、同量。
 - `shell.js`：页面壳子，按容器切 wide / mid / narrow / tiny 四档。scale 填法在 wide / mid 放得下时垂直居中。tiny 档的结果条排在主画面下方，不压标题。
 - `predict.js`：三种押法（choice / value / curve），松手即押，揭晓后走到题目的那一刻。

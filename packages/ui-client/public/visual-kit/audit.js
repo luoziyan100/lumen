@@ -3,7 +3,9 @@
  * [OUTPUT]: audit() → 自检报告：size（容器与档位）、errors / warnings（文字）、numbers（来路分布与缺来路的数）、legend、overlaps、same、
  *           motion（步进条半步时有没有东西停在两端之间）、screen（每道未揭晓的题押注那一屏主画面与题目卡是否同时完整；已揭晓的看结果）、
  *           floor（「依据」关着时安静、推断/示意的常显上标、首屏底线）、basis（「依据」开着时每项都有框）、manipulations（每个参数、每个画面控件、相机改的是 data 还是 view）
- * [POS]: 舞台离线眼睛 look.mjs 的页内版（Lumen 里没有 Playwright 眼睛，检查全在页内），visual_look 经宿主把它交给模型。只在宿主说这一版还没自检过时跑一次，跑时页面隐身，不押注（押注是用户的动作），
+ * [POS]: 舞台离线眼睛 look.mjs 的页内版（Lumen 里没有 Playwright 眼睛，检查全在页内），visual_look 经宿主把它交给模型。只在宿主说这一版还没自检过时跑一次，不押注（押注是用户的动作），
+ *        跑时页面用 clip-path 隐身：visibility 会继承给每个元素，可见性判断（底线、依据）就全判成看不见，
+ *       
  *        动过的参数、相机、「依据」与滚动全部复原。分类规则：一次操弄后，带 data / calc 来路的数或 same() 登记的量变了算 data；只有画面（DOM、补间位置、相机）变了算 view；都没变算 none。
  *        至少一处要是 data（W1），否则记 error
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -139,9 +141,9 @@ async function basis() {
 }
 
 export async function audit() {
-  const root = document.documentElement, hidden = root.style.visibility
+  const root = document.documentElement, cloak = root.style.clipPath
   const scroll = [scrollX, scrollY]
-  root.style.visibility = 'hidden'
+  root.style.clipPath = 'inset(100%)'
   let parts
   try {
     const quiet = floor()
@@ -155,7 +157,7 @@ export async function audit() {
     parts = {}
   } finally {
     scrollTo(scroll[0], scroll[1])
-    root.style.visibility = hidden
+    root.style.clipPath = cloak
     await frames()
   }
   const checks = runChecks()

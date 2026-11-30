@@ -1,7 +1,7 @@
 /**
  * [INPUT]: nothing; plain strings the fixture model hands to run_code and visual_write
  * [OUTPUT]: RING_QUOTE (the PDF's line the page pins), RING_DATA (the node script that writes out/ring.json and sealed/pick.json), RING_PAGE (a 3D + prediction page: a ring of sampled points,
- *           the current point as the one major object, the step as a declared param whose height reading is data-marked, one choice question whose moment is step 6), RING_ANSWERS (the sealed answer),
+ *           the current point as the one major object, the step as a declared param whose height reading is data-marked, one choice question whose moment is step 6, one illustrative mark in the lead so the floor and basis audits have a visible target), RING_ANSWERS (the sealed answer),
  *           BROKEN_PAGE (the same page with a runtime throw after stage.ready, for the failure line)
  * [POS]: ui-assert-visuals.mts's visual, kept apart so the suite stays readable. It passes visual_write's static check, so the browser sees what a model would write
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -30,7 +30,7 @@ export const RING_PAGE = `<!doctype html>
   </main>
 </div>
 <script type="module">
-import { stage, predict, legend, glyph, pinned, params, data } from '@lumen/kit'
+import { stage, predict, legend, glyph, pinned, params, data, illustrative } from '@lumen/kit'
 import { scene3d } from '@lumen/kit/scene3d.js'
 
 await stage.ready({ title: '圆上的点' })
@@ -38,7 +38,7 @@ const ring = await data.load('out/ring.json')
 const pts = ring.data.points
 const $ = id => document.getElementById(id)
 const b = v => Object.assign(document.createElement('b'), { textContent: v })
-$('lead').append(pinned('${RING_QUOTE}', { page: 1, quote: '${RING_QUOTE}' }))
+$('lead').append(pinned('${RING_QUOTE}', { page: 1, quote: '${RING_QUOTE}' }), ' ', illustrative('点距为示意'))
 legend($('legend'), { rows: [
   { sym: 'dot', glyph: glyph.dot({ color: 'accent' }), text: '当前的点' },
 ] })

@@ -4,7 +4,7 @@
  *          data root LUMEN_ASSERT_ROOT (default /tmp/lumen-vis-assert, /tmp/lumen-* only, wiped at start); a seeded reading on the paper, so the Materials row offers 「做可视化」
  * [OUTPUT]: browser evidence for the Visuals view (2026-11-29; Chromium, or `--webkit`; each run four passes: light and dark, the centre with both panes open and with the left pane folded, one pass in English):
  *           before any visual the view is the lamp alone with no text and no button; 「做可视化」 sends the model text, the app follows the write into the view, the page renders and the kit self-check
- *           reaches visual_look (W1: the step param changes data, the camera changes the view; the bet card and the stage share the screen; the floor holds; no page error); a bet lands once in
+ *           reaches visual_look (W1: the step param changes data, the camera changes the view; the bet card and the stage share the screen; the on-screen illus mark counts for the floor and every basis target gets a box; no page error); a bet lands once in
  *           visual_bets, reveals on the spot and moves the stage to the question's moment (step 6); a reload keeps the verdict and the moment; a broken version shows the one failure line, and
  *           the broken version posts a failure look (report.failed, the diagnostic in errors); 「请 AI 修正」 sends the fix request; 回到上一版 brings back the working version with its bet; 原文 opens the paper beside the stage. Every pass: the iframe width, the tier, dark reaching the page,
  *           the bar on one line, no horizontal overflow, a screenshot; with both panes open the centre is 700–950 wide; the last pass shrinks the window until the page is 550×380 (tiny): the result line sits
@@ -163,7 +163,7 @@ try {
       check(`${tag} 自检：没有错误`, Array.isArray(report.errors) && report.errors.length === 0, JSON.stringify(report.errors))
       check(`${tag} 自检：步数改数据（W1），相机只改视图`, manip.some(m => m.kind === 'param' && m.name === 'step' && m.effect === 'data') && manip.some(m => m.kind === 'camera' && m.effect === 'view'), JSON.stringify(manip))
       check(`${tag} 自检：押注那一屏主画面与题目卡同屏`, report.screen?.length === 1 && report.screen[0].ok === true, JSON.stringify(report.screen))
-      check(`${tag} 自检：底线与依据`, report.floor?.floorOk !== false && report.basis?.missing === 0, JSON.stringify({ floor: report.floor, basis: report.basis }))
+      check(`${tag} 自检：首屏的示意上标算进底线，依据开着时每项都有框`, report.floor?.used === 1 && report.floor.inView === 1 && report.floor.floorOk === true && report.basis?.targets > 0 && report.basis.missing === 0, JSON.stringify({ floor: report.floor, basis: report.basis }))
       check(`${tag} 自检之后参数复原、页面可见`, (await frameState(frame)).step === 0, JSON.stringify(await frameState(frame)))
       const tool = JSON.parse(toolTexts.find(text => text.includes('"seen":true'))!)
       check(`${tag} visual_look 把报告交给模型`, tool.report?.audit === true && /没有截图/.test(tool.note), tool.note)
