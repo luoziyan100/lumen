@@ -3,7 +3,7 @@
  *           i18n `studio.reading`, the block's declared WidgetParam list and the values Reading.tsx keeps (widget-params.ts)
  * [OUTPUT]: ReadingWidget: one active reading widget — the bar (name, a footprint mark once the person asked about it, the ask button, expand/collapse), the mounted WidgetFrame,
  *           the host-drawn control row under it (range = native input[type=range] on tokens with its readout and unit, toggle = Kumo Switch, choice = Kumo Select) and,
- *           when the page threw right after it started, one quiet failure line with 「请 AI 修正」
+ *           when the page's own code throws (its first runtime error after each start, whenever it comes: the full text with the place and the code there in the line's `title`), one quiet failure line with 「请 AI 修正」
  * [POS]: split out of Reading.tsx's VisualBlock. It owns no state: values, failures and questions belong to ReadingView, so a rewrite of the section, an expand or a
  *        question never resets them. The control row sits inside the stage, so it travels with the expanded view; the iframe is keyed by the html's generation:
  *        expand, collapse, values and title keep it (load count stays 1), a patched html mounts a fresh one so no receiver runs its scripts twice.
@@ -44,7 +44,7 @@ export function ReadingWidget({ block, generation, expanded, slotHeight, values,
   slotHeight: number
   /** The values the page sees, already fitted to the declaration; undefined for a widget without params */
   values: ParamValues | undefined
-  /** The runtime error text when the page threw right after it started */
+  /** The first runtime error of this start, with its place and the code there when it is the page's own code */
   failure: string | null
   asked: boolean
   onToggleExpand: (id: string, slot: HTMLElement | null) => void

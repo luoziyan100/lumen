@@ -6,8 +6,8 @@
  *           finalize:sanitize → alignInlineScripts → hoistInlineScripts(内联→lumenwidget: src),无壳时退回对齐后的 HTML;同代同内容只推送一次;
  *           params(宿主已校验的参数值)随 finalize 送入、变化时另发 WIDGET_PARAMS,单向不回读;
  *           onRuntimeError:每次 finalize 之后的第一个 error 诊断,只报一次、不分早晚(点击或拖动后才出的错也报),换代重新计——
- *           来源是 lumenwidget://localhost/ 的登记脚本或接收页自身地址且行号 > 0 的,交 pageErrorText(位置 + 代码片段,截自对齐前、清理后的 HTML);CDN 库内部、Script error.、Promise 拒绝只交消息
- * [POS]: widget/ 渲染核心;被 AssistantContent 与 HtmlViewer 消费;
+ *           来源是 lumenwidget://localhost/ 的登记脚本、接收页自身地址或没有来源(无壳退回时接收页自插的内联脚本,Chromium 不给 filename;跨域脚本的 Script error. 行号为 0,仍排除)且行号 > 0 的,交 pageErrorText(位置 + 代码片段,截自对齐前、清理后的 HTML);CDN 库内部、Script error.、Promise 拒绝只交消息
+ * [POS]: widget/ 渲染核心;被 AssistantContent、HtmlViewer 与解读的 ReadingWidget 消费;
  *       暗壳内容岛浅档 + color-scheme:light,防 WKWebView 洗灰;
  *       fillHeight(阅读器)经 THEME.fillHeight 开岛内滚动,对话跟高仍 overflow:hidden;
  *       light(白板区块)固定浅档,不吃系统暗色
