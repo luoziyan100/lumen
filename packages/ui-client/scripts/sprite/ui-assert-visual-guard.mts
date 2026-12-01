@@ -3,7 +3,7 @@
  *          visual-fixture-page's ring and theme pages; PORT default 5246, data root LUMEN_ASSERT_ROOT default /tmp/lumen-iso-guard (/tmp/lumen-* only, wiped at start)
  * [OUTPUT]: browser evidence for the loop guard and the breaker (2026-11-30; Chromium, or `--webkit`; 1440×900):
  *           the working page renders and its self-check has no error; a while (true) on load, a for (;;) behind a button and a for (;;) in a requestAnimationFrame callback each report
- *           「循环超过 1 秒被打断」 with the page's own line and column within 2 seconds of the loop starting, the host then switches views within 1 second, and the failure look carries the line;
+ *           「循环超过 1 秒被打断」 with the page's own line and column within 2 seconds of the loop starting, the host then switches views within 1 second, and the failure look carries the line and the code of it (marked `>`, cut from the page as the model wrote it, 2026-11-30);
  *           the breaker: a version left marked opening (the app froze on it) is not run, the 「这一版卡住了」 line shows with 回到上一版 / 请 AI 修正 / 仍然打开, one look { failed, hung } is posted;
  *           回到上一版 opens the working version as usual; 仍然打开 runs the hung one, and a mark left again is caught again on the next open; a new version is untouched by the old mark;
  *           an open answered 409 (the shown version went stale) runs nothing and refetches before opening (the refetch is held 1.5 s so the stale open always comes first);
@@ -85,6 +85,9 @@ try {
     await waitFor(`the failure look of ${name}`, () => { const row = lookRow(); return !!row && row.version === version && JSON.parse(row.report).failed === true }, 20000)
     const report = JSON.parse(lookRow()!.report)
     check(`${prefix}${name}：失败 look 带行号`, report.failed === true && String(report.errors?.[0] ?? '').includes(place), JSON.stringify(report.errors))
+    // The frame of the page as the model wrote it: the broken line itself, marked, under the guard's message
+    const loopLine = fixture.html.split('\n')[at.line - 1]!
+    check(`${prefix}${name}：失败 look 带出错那一行的代码（标 >）`, new RegExp(`^> +${at.line} \\| ${loopLine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm').test(String(report.errors?.[0] ?? '')), String(report.errors?.[0]).slice(0, 500))
     await page.locator(tabLabel(S.views.reading)).click()
   }
 

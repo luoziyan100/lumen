@@ -6,7 +6,7 @@
  *           before any visual the view is the lamp alone with no text and no button; 「做可视化」 sends the model text, the app follows the write into the view, the page renders and the kit self-check
  *           reaches visual_look (W1: the step param changes data, the camera changes the view; the bet card and the stage share the screen; the on-screen illus mark counts for the floor and every basis target gets a box; no page error); a bet lands once in
  *           visual_bets, reveals on the spot and moves the stage to the question's moment (step 6); a reload keeps the verdict and the moment; a broken version shows the one failure line, and
- *           the broken version posts a failure look (report.failed, the diagnostic in errors); 「请 AI 修正」 sends the fix request; 回到上一版 brings back the working version with its bet; 原文 opens the paper beside the stage. Every pass: the iframe width, the tier, dark reaching the page,
+ *           the broken version posts a failure look (report.failed, the diagnostic in errors: the error, 「位置：第 N 行第 M 列」 of the page as the model wrote it and the code there, the line marked `>`; the same text in the fix request); 「请 AI 修正」 sends the fix request; 回到上一版 brings back the working version with its bet; 原文 opens the paper beside the stage. Every pass: the iframe width, the tier, dark reaching the page,
  *           the bar on one line, no horizontal overflow, a screenshot; with both panes open the centre is 700–950 wide; the last pass shrinks the window until the page is 550×380 (tiny): the result line sits
  *           clear of the title, no button wraps, nothing overflows
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; screenshots and the audit reports land in the evidence directory, never in the repo.
@@ -198,11 +198,16 @@ try {
       const brokenVersion = (db.prepare('SELECT version FROM visuals ORDER BY updated_at DESC').get() as { version: number }).version
       await waitFor('the failure look', () => { const row = lookRow(); return !!row && row.version === brokenVersion && JSON.parse(row.report).failed === true }, 25000)
       const failure = JSON.parse(lookRow()!.report)
-      check(`${tag} 坏的一版也交 look：report.failed，errors 带诊断原文，visual_look 能告诉模型页面坏了`, failure.failed === true && failure.errors.length === 1 && (useWebkit || /broken-on-purpose/.test(failure.errors[0])), JSON.stringify(failure.errors))
+      // The place of `new Error('broken-on-purpose')` in the page as written; the guard's padding makes the frame report exactly that
+      const brokenBefore = BROKEN_PAGE.slice(0, BROKEN_PAGE.indexOf("new Error('broken-on-purpose')")), BROKEN_AT = { line: brokenBefore.split('\n').length, column: brokenBefore.length - brokenBefore.lastIndexOf('\n') }
+      const framed = (text: string) => useWebkit || (text.includes(`位置：第 ${BROKEN_AT.line} 行第 ${BROKEN_AT.column} 列`) && new RegExp(`^> +${BROKEN_AT.line} \\| if \\(ring\\) throw new Error\\('broken-on-purpose'\\)$`, 'm').test(text))
+      check(`${tag} 坏的一版也交 look：report.failed，errors 带诊断原文${useWebkit ? '' : '、模型写的页面的行列、出错行标 > 的代码'}，visual_look 能告诉模型页面坏了`, failure.failed === true && failure.errors.length === 1 && (useWebkit || /broken-on-purpose/.test(failure.errors[0])) && framed(String(failure.errors[0])), JSON.stringify(failure.errors).slice(0, 700))
       const before = userTexts.length
       await page.locator('.visual-failed button').click()
       await waitFor('the fix request', () => userTexts.slice(before).some(text => text.includes('可视化页面运行出错：') && (useWebkit || text.includes('broken-on-purpose'))))
-      check(`${tag} 「${S.visual.fix}」把出错原文送进对话${useWebkit ? '（WebKit 把沙箱页面的异常压成 Script error.，只核对请求本身）' : ''}`, true)
+      // userTexts keeps the JSON of each user message; the request's text is its content
+      const fix = userTexts.slice(before).map(text => { try { return String(JSON.parse(text).content ?? '') } catch { return text } }).find(text => text.includes('可视化页面运行出错：')) ?? ''
+      check(`${tag} 「${S.visual.fix}」把出错原文${useWebkit ? '送进对话（WebKit 把沙箱页面的异常压成 Script error.，只核对请求本身）' : '、位置与代码送进对话，与失败 look 同一形状'} `, useWebkit || framed(fix), fix.slice(0, 600))
       const fold = page.locator(`.sprite-floating button[aria-label="${S.sprite.collapse}"]`)
       if (await fold.count()) await fold.click()
       await page.locator('.visual-bar button', { hasText: S.visual.rollback }).click()
@@ -266,6 +271,7 @@ try {
   }
 } catch (error) {
   failure = error instanceof Error ? `${error.message}\n${error.stack}` : String(error)
+  failure += `\nlooks so far: ${JSON.stringify(db.prepare('SELECT version, substr(report,1,400) r FROM visual_looks').all())}`
   failure += `\nlast tool result: ${toolTexts.at(-1)?.slice(0, 400)}`
   failed++
 } finally {

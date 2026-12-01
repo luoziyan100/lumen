@@ -12,7 +12,7 @@
  *           and collapse keep values with no reload, a reload restores them, a widget question opens its window under the widget (anchored to the live box) and sends 「小实验「…」」
  *           plus 「当前参数：…」 matching the controls, the answer shows in the window only, a footprint mark appears and reopens the exchange; once, the model rewrites the section
  *           (same names, max 10 → 6: values kept, the out-of-range one clamped) and inserts a widget that throws: the quiet failure line and 「请 AI 修正」 appear on that widget only,
- *           the fix request reaches the conversation (Chromium carries the error text; WebKit mutes the opaque-origin sandbox's own inline-script errors to "Script error.",
+ *           the fix request reaches the conversation (Chromium carries the error text with 「位置：第 1 行第 M 列」 and the line marked `>`, 2026-11-30; WebKit mutes the opaque-origin sandbox's own inline-script errors to "Script error.",
  *           which the request carries as given) and never sediment; with the conversation open a widget footprint reveals its question there, the window shows no answers,
  *           and a send closes it. The deliberate widget's runtime error is the only script error tolerated
  *           and, every pass, the half-step suite of reading-step-checks.ts on its own topic (the fixture model writes four sections and one reading_step there once per run)
@@ -66,6 +66,8 @@ window.addEventListener('lumen:params', function (e) { show(e.detail) });
 </script>`
 const paramWidget = max => ({ kind: 'widget', title: PARAM_TITLE, html: PARAM_HTML, params: paramsOf(max), caption: '控件由宿主画在下方', source: { kind: 'inference' } })
 const BROKEN = { kind: 'widget', title: '会出错的小实验', html: '<div id="x">坏</div><script>document.getElementById("x").textContent = missingValue.length</script>', source: { kind: 'inference' } }
+/** Where V8 points for the throw: the identifier missingValue, in the page's own coordinates */
+const BROKEN_AT = (() => { const before = BROKEN.html.slice(0, BROKEN.html.indexOf('missingValue')); return { line: before.split('\n').length, column: before.length - before.lastIndexOf('\n') } })()
 const results = []
 let failed = 0
 let failure = ''
@@ -698,7 +700,8 @@ try {
         return n > before
       }, [`http://127.0.0.1:${address.port}`, lock.identity, FIX_MARK, fixCount], { timeout: 15000 })
       const fix = (await userMessages()).filter(text => text.startsWith(FIX_MARK)).at(-1) ?? ''
-      check(`${tag} 修正请求进对话：写明节、小实验标题与错误原文（${useWebkit ? 'WebKit 只给 Script error.' : 'Chromium 给原文'}）`, fix.includes('「会出错的小实验」') && fix.includes(`3. ${TITLES[2]}`) && (useWebkit ? /missingValue|Script error\./ : /missingValue/).test(fix), JSON.stringify(fix.slice(-260)))
+      // Chromium: the error comes with the place of missingValue in the page as written (one line) and that line marked > (2026-11-30)
+      check(`${tag} 修正请求进对话：写明节、小实验标题与错误原文（${useWebkit ? 'WebKit 只给 Script error.' : 'Chromium 给原文、位置与出错那一行的代码'}）`, fix.includes('「会出错的小实验」') && fix.includes(`3. ${TITLES[2]}`) && (useWebkit ? /missingValue|Script error\./ : fix.includes(`位置：第 1 行第 ${BROKEN_AT.column} 列`) && /^> 1 \| .*missingValue/m.test(fix)), JSON.stringify(fix.slice(-260)))
       const sediment = await (await fetch(`http://127.0.0.1:${address.port}/lumen/topics/fe/sediment`, { headers: { Authorization: `Bearer ${lock.identity}` } })).json()
       check(`${tag} 修正请求不进沉淀`, !JSON.stringify(sediment).includes(FIX_MARK) && !JSON.stringify(sediment).includes('missingValue'))
     }

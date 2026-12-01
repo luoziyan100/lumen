@@ -3,8 +3,9 @@
  *          which this script starts; Playwright's _electron driver (main-process evaluate, frames); ps for a renderer's life
  * [OUTPUT]: PASS/FAIL lines and widget-assert.json in OUT: three reading widgets run in three renderers apart from each other and from the page; with one stuck in fib(60) the other two
  *           answer within 2 s and a widget opened with 「打开」 draws within 3 s; the stuck renderer is gone after its frame unloads (seconds recorded); ten widgets opened and closed
- *           settle back to the starting renderer count within 15 s. Observations (recorded, never failed): renderer memory with three widgets open, and what a script error on a known line reports
- * [POS]: the packaged-app proof that one stuck widget breaks only itself (task 2026-11-30-lumen-sandbox-followup, W1); the protocol, CSP and navigation checks stay in assert-shell.mts
+ *           settle back to the starting renderer count within 15 s; a widget that throws on the 5th line of its page reports that line and column of the page as written (the registered script is padded; V8 points at the property it read, column 6),
+ *           with that line marked > in the failure line's title (2026-11-30, page-error-feedback). Observations (recorded, never failed): renderer memory with three widgets open
+ * [POS]: the packaged-app proof that one stuck widget breaks only itself (task 2026-11-30-lumen-sandbox-followup, W1) and that a page error comes back in the model's own coordinates (2026-11-30-lumen-page-error-feedback); the protocol, CSP and navigation checks stay in assert-shell.mts
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { _electron, type Frame } from '/tmp/lumen-s0-pw/node_modules/playwright-core/index.mjs'
@@ -121,15 +122,16 @@ try {
   const gone = stuck && stuck !== main ? await reclaimed(stuck) : null
   check('stuck: its renderer is gone after its frame unloads', gone !== null, { pid: stuck, seconds: gone })
 
-  // ---- Observation: what a script error on a known line reports ----
+  // ---- A script error on a known line reports the page's own line and column, with the code there (2026-11-30, page-error-feedback) ----
   await openTopic('报错的小实验')
   await page.evaluate(() => { const box = window as unknown as { __diag: unknown[] }; box.__diag = []; addEventListener('message', event => { if (event.data?.type === 'lumen-widget:diag' && event.data.kind === 'error') box.__diag.push(event.data) }) })
   await press('解读')
   const shown = await until(() => page.evaluate(() => !!document.querySelector('.reading-widget-failed')), 10_000)
-  observe('runtime error: the script throws on line 4 of its own text', {
-    failureLine: shown, onRuntimeError: await page.evaluate(() => document.querySelector('.reading-widget-failed')?.getAttribute('title') ?? null),
-    diag: await page.evaluate(() => (window as unknown as { __diag: unknown[] }).__diag),
-  })
+  const title = await page.evaluate(() => document.querySelector('.reading-widget-failed')?.getAttribute('title') ?? null)
+  const diag = await page.evaluate(() => (window as unknown as { __diag: { src: string; line: number; column: number }[] }).__diag)
+  // THROWS reads a property of null on the 5th line of the page; V8 points at the property (column 6): the registered script is padded to the page's coordinates
+  check('runtime error: the failure line shows within 10 s and carries the error, 位置：第 5 行第 6 列 and that line marked >', shown && !!title?.includes('boom') && title.includes('位置：第 5 行第 6 列') && /^> 5 \| null\.boom;$/m.test(title), title)
+  check('runtime error: the receiver names the registered script and the page\'s own coordinates', diag.length === 1 && diag[0]!.src.startsWith('lumenwidget://localhost/') && diag[0]!.line === 5 && diag[0]!.column === 6, JSON.stringify(diag))
 } catch (error) {
   check('no script error', false, String(error))
 }
