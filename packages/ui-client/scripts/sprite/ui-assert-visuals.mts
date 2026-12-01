@@ -1,19 +1,20 @@
 /**
  * [INPUT]: a self-contained isolated fixture service (real Controller + controllable model: on 「做可视化」 it runs run_code, writes visual-fixture-page's 3D + prediction page with visual_write and calls visual_look;
- *          on BREAK-IT it writes the same page with a runtime throw; on the fix request it answers in words) and the vite dev page on PORT (default 5244, refused when taken);
+ *          on BREAK-IT it writes the same page with a runtime throw; on CASCADE-IT a page whose first throw is followed by one throw per animation frame; on the fix request it answers in words) and the vite dev page on PORT (default 5244, refused when taken);
  *          data root LUMEN_ASSERT_ROOT (default /tmp/lumen-vis-assert, /tmp/lumen-* only, wiped at start); a seeded reading on the paper, so the Materials row offers 「做可视化」
  * [OUTPUT]: browser evidence for the Visuals view (2026-11-29; Chromium, or `--webkit`; each run four passes: light and dark, the centre with both panes open and with the left pane folded, one pass in English):
  *           before any visual the view is the lamp alone with no text and no button; 「做可视化」 sends the model text, the app follows the write into the view, the page renders and the kit self-check
  *           reaches visual_look (W1: the step param changes data, the camera changes the view; the bet card and the stage share the screen; the on-screen illus mark counts for the floor and every basis target gets a box; no page error); a bet lands once in
  *           visual_bets, reveals on the spot and moves the stage to the question's moment (step 6); a reload keeps the verdict and the moment; a broken version shows the one failure line, and
- *           the broken version posts a failure look (report.failed, the diagnostic in errors: the error, 「位置：第 N 行第 M 列」 of the page as the model wrote it and the code there, the line marked `>`; the same text in the fix request); 「请 AI 修正」 sends the fix request; 回到上一版 brings back the working version with its bet; 原文 opens the paper beside the stage. Every pass: the iframe width, the tier, dark reaching the page,
+ *           the broken version posts a failure look (report.failed, the diagnostic in errors: the error, 「位置：第 N 行第 M 列」 of the page as the model wrote it and the code there, the line marked `>`; the same text in the fix request); a page that throws once and then in every animation frame keeps its first error as the failure line (the later ones never replace it) and its look holds at most 30 diagnostics, the first being that error (2026-11-30, Chromium's first pass); 「请 AI 修正」 sends the fix request; 回到上一版 brings back the working version with its bet; 原文 opens the paper beside the stage. Every pass: the iframe width, the tier, dark reaching the page,
+ *           a wait for a look that times out prints the pass's request timeline (every visuals route's answer) and the stores, so a missing look can be traced;
  *           the bar on one line, no horizontal overflow, a screenshot; with both panes open the centre is 700–950 wide; the last pass shrinks the window until the page is 550×380 (tiny): the result line sits
  *           clear of the title, no button wraps, nothing overflows
  * [POS]: an acceptance script that swaps the model network only and touches no product protocol; screenshots and the audit reports land in the evidence directory, never in the repo.
  *        Run: node --experimental-strip-types ui-assert-visuals.mts <evidence-dir> [--webkit]
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { chromium, webkit } from '/tmp/lumen-s0-pw/node_modules/playwright-core/index.mjs'
+import { chromium, webkit, type Page } from '/tmp/lumen-s0-pw/node_modules/playwright-core/index.mjs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { assertPortFree, assertRoot } from './assert-env.ts'
@@ -36,8 +37,13 @@ const root = assertRoot('/tmp/lumen-vis-assert')
 assertPortFree(port)
 const useWebkit = process.argv.includes('--webkit')
 const TOPIC = '圆周读书', TOPIC_ID = 'vis'
+/** The ring page that throws once, then in every animation frame: the first error is the one the person must read */
+const CASCADE_ANCHOR = "const ring = await data.load('out/ring.json')"
+const CASCADE_PAGE = RING_PAGE.replace(CASCADE_ANCHOR, `${CASCADE_ANCHOR}\nlet frames = 0\nrequestAnimationFrame(function cascade() { if (++frames <= 50) requestAnimationFrame(cascade); throw new Error('frameBoom') })\nthrow new Error('rootBoom')`)
 const results: string[] = []
-let failed = 0, failure = ''
+/** The request timeline of the current pass, printed when a wait for a look times out */
+const net: string[] = []
+let failed = 0, failure = '', currentPage: Page | undefined
 const check = (name: string, ok: boolean, detail = '') => { results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); if (!ok) failed++ }
 
 const seeded = { pdf: '' }
@@ -59,6 +65,7 @@ const model = (() => {
       return textReply('可视化做好了。')
     }
     if (text.includes('BREAK-IT') && tools.length === 0) return write(BROKEN_PAGE, '圆上的点（坏）')
+    if (text.includes('CASCADE-IT') && tools.length === 0) return write(CASCADE_PAGE, '圆上的点（级联）')
     return textReply('好的。')
   })
 })()
@@ -107,6 +114,12 @@ async function open(locale: string, w: number, h: number, dark: boolean) {
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  // Every visuals request's answer (method, status, path, body head) and every console error, kept so a wait that times out can show what the page actually sent (2026-11-30: the failure look went missing twice in 13 runs, never again in 9 instrumented runs)
+  page.on('response', r => { const u = r.url(); if (/\/visuals|\/look|\/open|\/rolled|\/bet/.test(u)) net.push(`${new Date().toISOString().slice(11, 23)} ${r.status()} ${r.request().method()} ${new URL(u).pathname} ${r.request().postData()?.slice(0, 160) ?? ''}`) })
+  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') net.push(`${new Date().toISOString().slice(11, 23)} console.${m.type()}: ${m.text().slice(0, 200)}`) })
+  page.on('requestfailed', r => net.push(`${new Date().toISOString().slice(11, 23)} FAILED ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`))
+  page.on('framenavigated', f => { if (f === page.mainFrame()) net.push(`${new Date().toISOString().slice(11, 23)} NAVIGATED ${f.url()}`) })
+  page.on('crash', () => net.push(`${new Date().toISOString().slice(11, 23)} PAGE CRASH`))
   await page.addInitScript(seedLocale, locale)
   if (dark) await page.addInitScript(seedDark)
   await page.goto(`http://localhost:${port}/`)
@@ -119,6 +132,8 @@ const sayInSprite = async (page, message: string) => {
   await page.fill('.composer-input', message)
   await page.press('.composer-input', 'Enter')
 }
+/** What the page sent to the visuals routes and what the stores hold: for a look that never came */
+const timeline = async (db, page) => `timeline:\n${net.join('\n')}\nhidden: ${page ? await page.evaluate(() => document.hidden).catch(() => '?') : 'no page'}\nfailed title: ${page ? await page.locator('.visual-failed').getAttribute('title').catch(() => '(none)') : '?'}\nhung: ${page ? await page.locator('.visual-hung').count().catch(() => '?') : '?'} frames: ${page ? await page.locator('.visual-frame').count().catch(() => '?') : '?'} lamp: ${page ? await page.locator('.studio-later-object').count().catch(() => '?') : '?'} view: ${page ? await page.evaluate(() => document.querySelector('.studio-views:not(.studio-views-ghost) [role=tab][aria-selected=true]')?.getAttribute('aria-label') ?? '?').catch(() => '?') : '?'}\nopens: ${JSON.stringify(db.prepare('SELECT visual_id, version, state FROM visual_opens').all())}\nvisuals: ${JSON.stringify(db.prepare('SELECT id, version FROM visuals').all())}\nlooks: ${JSON.stringify(db.prepare('SELECT version, substr(report,1,300) r FROM visual_looks').all())}`
 const waitFor = async (what: string, ok: () => boolean | Promise<boolean>, ms = 30000) => {
   for (const end = Date.now() + ms; Date.now() < end;) { if (await ok()) return; await new Promise(resolve => setTimeout(resolve, 200)) }
   throw new Error(`timed out waiting for ${what}`)
@@ -135,6 +150,8 @@ try {
     const S = catalogs[locale].studio, tag = `${prefix}${locale} ${dark ? 'dark' : 'light'} ${both ? 'both-panes' : 'one-pane'}`
     const shot = (name: string) => `${out}/${prefix}${locale}-${dark ? 'dark' : 'light'}-${both ? 'both' : 'one'}-${name}.png`
     const { context, page, errors } = await open(locale, 1440, 900, dark)
+    net.length = 0
+    currentPage = page
     if (!both) { await page.keyboard.press('Meta+KeyB'); await page.waitForTimeout(400) }
     let frame
     if (pass === 0) {
@@ -196,7 +213,7 @@ try {
       check(`${tag} 坏的一版：一行失败提示和「${S.visual.fix}」，顶栏出现「${S.visual.rollback}」`, failedLine.lines === 1 && failedLine.text === S.visual.failed && failedLine.button === S.visual.fix && failedLine.rollback.includes(S.visual.rollback), JSON.stringify(failedLine))
       await page.screenshot({ path: shot('failed') })
       const brokenVersion = (db.prepare('SELECT version FROM visuals ORDER BY updated_at DESC').get() as { version: number }).version
-      await waitFor('the failure look', () => { const row = lookRow(); return !!row && row.version === brokenVersion && JSON.parse(row.report).failed === true }, 25000)
+      await waitFor('the failure look', () => { const row = lookRow(); return !!row && row.version === brokenVersion && JSON.parse(row.report).failed === true }, 25000).catch(async error => { console.log(await timeline(db, page)); throw error })
       const failure = JSON.parse(lookRow()!.report)
       // The place of `new Error('broken-on-purpose')` in the page as written; the guard's padding makes the frame report exactly that
       const brokenBefore = BROKEN_PAGE.slice(0, BROKEN_PAGE.indexOf("new Error('broken-on-purpose')")), BROKEN_AT = { line: brokenBefore.split('\n').length, column: brokenBefore.length - brokenBefore.lastIndexOf('\n') }
@@ -215,6 +232,21 @@ try {
       frame = await drawn(page)
       const back = await frameState(frame)
       check(`${tag} 回到上一版：能跑的那版回来了，押注还在`, back.revealed && back.pressed === 'top' && back.step === 6, JSON.stringify(back))
+      // A page whose first error is followed by a cascade (one throw per animation frame): the failure line keeps the first, the look's log is capped
+      await sayInSprite(page, 'CASCADE-IT')
+      await page.waitForSelector('.visual-failed', { timeout: 30000 })
+      const cascadeTitle = () => page.evaluate(() => document.querySelector('.visual-failed')?.getAttribute('title') ?? null)
+      const firstTitle = await cascadeTitle()
+      await page.waitForTimeout(2500)
+      const keptTitle = await cascadeTitle()
+      check(`${tag} 级联出错：失败行始终是第一条错 rootBoom，之后每帧的 frameBoom 不改写`, !!firstTitle?.startsWith('Uncaught Error: rootBoom') && keptTitle === firstTitle && !keptTitle?.startsWith('Uncaught Error: frameBoom'), String(keptTitle).slice(0, 200))
+      const cascadeVersion = (db.prepare('SELECT version FROM visuals ORDER BY updated_at DESC').get() as { version: number }).version
+      await waitFor('the cascade look', () => { const row = lookRow(); return !!row && row.version === cascadeVersion && JSON.parse(row.report).failed === true }, 25000)
+      const cascade = JSON.parse(lookRow()!.report)
+      check(`${tag} 级联出错：失败 look 的 diagnostics 至多 30 条、首条是 rootBoom，errors 只有首错`, cascade.errors.length === 1 && String(cascade.errors[0]).includes('rootBoom') && cascade.diagnostics.length <= 30 && String(cascade.diagnostics[0]).includes('rootBoom'), JSON.stringify({ errors: cascade.errors, n: cascade.diagnostics.length, first: cascade.diagnostics[0] }).slice(0, 500))
+      await page.locator('.visual-bar button', { hasText: S.visual.rollback }).click()
+      await page.waitForFunction(() => !document.querySelector('.visual-failed'))
+      frame = await drawn(page)
     } else {
       await tab(page, S.views.reading)
       const openButton = page.locator('.material-visual')
@@ -265,13 +297,14 @@ try {
       check(`${tag} 550×380 档（tiny）：结果条不压标题，按钮不折行，无横向溢出`, tiny.size === 'tiny' && tiny.note && !tiny.crosses && tiny.wrapped.length === 0 && !tiny.overflow, JSON.stringify(tiny))
       await page.screenshot({ path: shot('tiny') })
     }
-    const deliberate = errors.filter(message => !message.includes('broken-on-purpose') && !(useWebkit && pass === 0 && message === 'Script error.'))
+    const deliberate = errors.filter(message => !message.includes('broken-on-purpose') && !message.includes('rootBoom') && !message.includes('frameBoom') && !(useWebkit && pass === 0 && message === 'Script error.'))
     check(`${tag} 无脚本错误（除坏版本自己抛的那一个）`, !deliberate.length, deliberate.join('; ').slice(0, 200))
     await context.close()
   }
 } catch (error) {
   failure = error instanceof Error ? `${error.message}\n${error.stack}` : String(error)
-  failure += `\nlooks so far: ${JSON.stringify(db.prepare('SELECT version, substr(report,1,400) r FROM visual_looks').all())}`
+  // Diagnostics must never hide the error itself (2026-12-01: a throw here skipped failed++ and the run printed ALL PASS with EXIT=0)
+  failure += `\n${await timeline(db, currentPage).catch(problem => `timeline unavailable: ${String(problem)}`)}`
   failure += `\nlast tool result: ${toolTexts.at(-1)?.slice(0, 400)}`
   failed++
 } finally {

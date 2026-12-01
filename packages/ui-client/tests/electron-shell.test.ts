@@ -13,6 +13,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SERVICE_LABEL, ServiceConnection, endpointAlive, readDiscovery, selectRoot, validateDiscovery } from '../electron/connection.ts'
+import { CRASH_COOLDOWN_MS, crashAction } from '../electron/crash.ts'
 import { diagnosticContent, libraryFile, readableFile, safeName, validItemId, workspaceBytes, workspaceLocation } from '../electron/files.ts'
 import { SKILL_LIMITS, readSkillFile, readSkillFolder } from '../electron/skills.ts'
 import { CSP, WidgetScripts, appFile, cspFor, externalUrl, isAppUrl, isWidgetReceiver, widgetResponse } from '../electron/protocols.ts'
@@ -199,7 +200,7 @@ test('lumen://app serves only files under dist, with the CSP on HTML', async () 
   assert.match(index.headers['Content-Security-Policy']!, /sha256-/)
   assert.equal((await appFile(dist, 'lumen://app/a.js')).headers['Content-Type'], 'text/javascript; charset=utf-8')
   assert.equal((await appFile(dist, 'lumen://app/a.js')).headers['Content-Security-Policy'], undefined)
-  for (const url of ['lumen://app/../secret.txt', 'lumen://app/%2e%2e/secret.txt', 'lumen://app/..%2Fsecret.txt', 'lumen://other/index.html', 'lumen://app/missing.js', 'lumen://app/x%00.js', 'lumen://app/widget-receiver.html']) {
+  for (const url of ['lumen://app/../secret.txt', 'lumen://app/%2e%2e/secret.txt', 'lumen://app/..%2Fsecret.txt', 'lumen://other/index.html', 'lumen://app/missing.js', 'lumen://app/x%00.js', 'lumen://app/%E0%A4%A', 'lumen://app/widget-receiver.html']) {
     assert.equal((await appFile(dist, url)).status, 404, url)
   }
   assert.ok(isAppUrl('lumen://app/index.html'))
@@ -302,11 +303,21 @@ test('external links: http(s) only, no control characters', () => {
 })
 
 test('native text table: both languages, English for unknown ids', () => {
-  for (const key of ['pickSkillFolder', 'pickSkillFile', 'saveFile'] as const) {
+  for (const key of ['pickSkillFolder', 'pickSkillFile', 'saveFile', 'crashMessage', 'crashDetail', 'retry', 'quit'] as const) {
     assert.ok(nativeTextIn('en', key) && nativeTextIn('zh', key) && nativeTextIn('en', key) !== nativeTextIn('zh', key))
   }
   assert.equal(parseLocale('zh'), 'zh')
   for (const id of ['en', '', 'fr', 'zh-CN', 'ZH', 3]) assert.equal(parseLocale(id), 'en')
   setLocale('zh'); assert.equal(nativeText('saveFile'), '保存到本机')
   setLocale('xx'); assert.equal(nativeText('saveFile'), 'Save a copy')
+  assert.match(nativeTextIn('zh', 'crashDetail'), /\{reason\}.*\{code\}/, 'the crash detail names the reason and the exit code')
+})
+
+test('a dead main renderer: the first death in a while loads the page again, one that follows within the cooldown asks the person', () => {
+  assert.equal(crashAction([]), 'reload')
+  assert.equal(crashAction([1_000]), 'reload')
+  assert.equal(crashAction([1_000, 1_000 + CRASH_COOLDOWN_MS]), 'reload', 'exactly the cooldown apart is a while')
+  assert.equal(crashAction([1_000, 1_000 + CRASH_COOLDOWN_MS - 1]), 'ask')
+  assert.equal(crashAction([1_000, 2_000, 3_000]), 'ask')
+  assert.equal(crashAction([1_000, 2_000, 2_000 + CRASH_COOLDOWN_MS]), 'reload', 'a quiet stretch after a loop starts over')
 })

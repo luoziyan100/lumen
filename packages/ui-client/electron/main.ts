@@ -1,6 +1,7 @@
 /**
- * [INPUT]: Electron app/BrowserWindow/session/protocol/Menu/shell; connection.ts for discovery; protocols.ts and dist/widget-receiver.html for lumen:// and lumenwidget://; visual.ts and src/components/visual/receiver.html for lumenvisual://; ipc.ts for the bridge's handlers
- * [OUTPUT]: the desktop process: one 1160×800 window with macOS sidebar vibrancy, close-to-hide, Dock reopen, ⌘Q quit; trusted-page navigation guard (frames: about:blank/srcdoc, the visual and widget receivers, and the dev origin when developing); background discovery refresh
+ * [INPUT]: Electron app/BrowserWindow/session/protocol/Menu/shell/dialog; connection.ts for discovery; protocols.ts and dist/widget-receiver.html for lumen:// and lumenwidget://; visual.ts and src/components/visual/receiver.html for lumenvisual://; ipc.ts for the bridge's handlers;
+ *          crash.ts for what to do when the main renderer dies; locale.ts for that message's words
+ * [OUTPUT]: the desktop process: one 1160×800 window with macOS sidebar vibrancy, close-to-hide, Dock reopen, ⌘Q quit; trusted-page navigation guard (frames: about:blank/srcdoc, the visual and widget receivers, and the dev origin when developing); the main renderer's death (render-process-gone, never a clean exit) loads the page again once and, when it dies again within 10 s, asks retry or quit (crash.ts, 2026-11-30); background discovery refresh
  * [POS]: the thin shell's entry. It never owns the Mastra service (launchd does); it finds it, hands the identity to the trusted top page only,
  *        and keeps every other page, frame and window out. An explicit data root gets its own persistent partition, as Tauri's per-root WebKit store did.
  *        IsolateSandboxedIframes is pinned on (Electron 45 already defaults to it): an opaque-origin widget runs in its own renderer, so `while (true) {}` there leaves this page answering.
@@ -8,7 +9,7 @@
  *        A packaged app has no frame on lumen://app, so frames may load only those two receivers (Q1 of task 2026-11-30-lumen-sandbox-followup)
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import { app, BrowserWindow, Menu, protocol, session, shell, type Session } from 'electron'
+import { app, BrowserWindow, Menu, dialog, protocol, session, shell, type Session } from 'electron'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import * as path from 'node:path'
@@ -16,6 +17,8 @@ import { fileURLToPath } from 'node:url'
 import { selectRoot, ServiceConnection, type Connection } from './connection.ts'
 import { APP_ORIGIN, APP_SCHEME, PRIVILEGED_SCHEMES, WIDGET_SCHEME, WidgetScripts, appFile, externalUrl, isAppUrl, isWidgetReceiver, widgetResponse } from './protocols.ts'
 import { registerBridge } from './ipc.ts'
+import { crashAction } from './crash.ts'
+import { nativeText } from './locale.ts'
 import { isVisualReceiver, visualResponse } from './visual.ts'
 import { VISUAL_SCHEME } from '../src/components/visual/frame.ts'
 
@@ -127,6 +130,20 @@ async function open() {
   window.on('focus', () => refresh(2000))
   window.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) void service.current().then(push)
+  })
+  // The main renderer dying (OOM, a crash, killed) leaves a blank window: load the page again once; a second death within the cooldown goes to the person (crash.ts).
+  // Subframes (widgets, visuals) dying never reach here; their own frames handle that
+  const crashes: number[] = []
+  const gone = window // this window, even if a later reopen replaced the module's `window`
+  const load = () => gone.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`).then(() => refresh(0)).catch(() => {})
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit' || quitting) return
+    crashes.push(Date.now())
+    console.error(`[shell] main renderer gone: ${details.reason} (${details.exitCode})`)
+    if (crashAction(crashes) === 'reload') { void load(); return }
+    void dialog.showMessageBox({ type: 'warning', buttons: [nativeText('retry'), nativeText('quit')], defaultId: 0, cancelId: 1,
+      message: nativeText('crashMessage'), detail: nativeText('crashDetail').replace('{reason}', details.reason).replace('{code}', String(details.exitCode)) })
+      .then(({ response }) => { if (response === 0) void load(); else app.quit() })
   })
   latest = await service.current()
   await window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)

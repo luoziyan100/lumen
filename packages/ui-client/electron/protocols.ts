@@ -3,7 +3,7 @@
  *          WIDGET_SCHEME, WIDGET_SCRIPT_HOST, WIDGET_HOST and RECEIVER_PATH from src/components/widget/origin.ts
  * [OUTPUT]: APP_SCHEME/APP_ORIGIN/WIDGET_SCHEME, CSP, PRIVILEGED_SCHEMES (all three custom schemes; lumenvisual: and lumenwidget: standard so their hosts are sites), externalUrl (http(s) only, no control characters),
  *           isAppUrl (Node's URL gives custom schemes the origin "null", so protocol and host are compared), cspFor(html), mimeType, readInside(root, relative) (no .., no escape, regular files only; visual.ts reuses it),
- *           appFile(dist, url) (never the widget receiver), WidgetScripts, isWidgetReceiver(url), widgetResponse(store, receiver, url)
+ *           appFile(dist, url) (never the widget receiver; a path that does not decode names no file: 404, 2026-11-30), WidgetScripts, isWidgetReceiver(url), widgetResponse(store, receiver, url)
  * [POS]: the shell's lumen:// and lumenwidget:// schemes without Electron imports, so tests reach them in plain Node. main.ts binds them to the window's session.
  *        lumen://app serves dist (inside the read-only app.asar, so paths are resolved, not realpath'd: asar has no realpath) with the Tauri-era CSP as a response header; every HTML also gets the sha256 of its inline scripts, as Tauri did,
  *        so the widget receiver's own script runs while page-made inline scripts stay blocked. lumenwidget://localhost serves only registered bytes;
@@ -72,7 +72,9 @@ export async function readInside(root: string, relative: string): Promise<Buffer
 
 export async function appFile(dist: string, url: string): Promise<FileResponse> {
   if (!isAppUrl(url)) return { status: 404, headers: {} }
-  const relative = decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '') || 'index.html'
+  let relative: string
+  // A broken %-escape does not decode (URIError) and so names no file: 404, the way visual.ts answers
+  try { relative = decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '') || 'index.html' } catch { return { status: 404, headers: {} } }
   if (`/${relative}` === RECEIVER_PATH) return { status: 404, headers: {} }
   const body = await readInside(dist, relative)
   if (!body) return { status: 404, headers: {} }
