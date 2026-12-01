@@ -1,5 +1,5 @@
 /**
- * [INPUT]: receiver/sanitize;宿主 onSendMessage/onEscape;collectThemeVars/hostChromeIsDark;MODEL_TEXT.widgetSend(回发的消息带小实验标记)
+ * [INPUT]: receiver/sanitize;origin.ts 的 receiverUrl(壳里每次挂载一个一次性 lumenwidget 主机);宿主 onSendMessage/onEscape;collectThemeVars/hostChromeIsDark;MODEL_TEXT.widgetSend(回发的消息带小实验标记)
  * [OUTPUT]: WidgetFrame —— 沙箱 iframe + 高度同步(策略见 height.ts);
  *           WIDGET_DIAG 常挂 data-widget-diag,可见条默认隐藏(localStorage lumen:widgetDiag=1 打开);
  *           finalize 前 hoistInlineScripts(内联→lumenwidget: src);同代同内容只推送一次;
@@ -11,7 +11,8 @@
  * [PROTOCOL]: 变更时更新此头部,然后检查 CLAUDE.md
  *
  * 高度铁律见 height.ts:终态可收缩,否则进出阅读器后底部留白。
- * iframe 用同源 /widget-receiver.html(非 srcdoc),避开父 CSP 继承掐死 bootstrap。
+ * iframe 导航到独立的接收页(非 srcdoc),避开父 CSP 继承掐死 bootstrap:壳里是 lumenwidget://w<16 位十六进制>/widget-receiver.html,
+ * 每个 widget 一个站点、一个渲染进程,一个卡住不拖累别的;浏览器开发是同源 /widget-receiver.html。
  */
 import { useT } from '../../i18n/index.ts'
 import { MODEL_TEXT } from '../../i18n/locales/model.ts'
@@ -32,11 +33,7 @@ import { collectThemeVars, hostChromeIsDark } from './themeVars'
 import { sanitizeForIframe, sanitizeForStreaming, truncateOpenScript } from './sanitize'
 import { hoistInlineScripts, putWidgetScript } from './hoistScripts'
 import { nextWidgetHeight } from './height'
-
-function receiverUrl(): string {
-  const base = import.meta.env.BASE_URL || '/'
-  return `${base.endsWith('/') ? base : `${base}/`}widget-receiver.html`
-}
+import { receiverUrl } from './origin.ts'
 
 const heightCache = new Map<string, number>()
 const UPDATE_DEBOUNCE_MS = 120
@@ -120,7 +117,7 @@ export function WidgetFrame({
     && !hostChromeIsDark(document.documentElement)
     && window.matchMedia('(prefers-color-scheme: dark)').matches
 
-  // 挂载时导航到同源 receiver(只一次;勿用 srcdoc——会继承父 script-src 'self')
+  // 挂载时导航到 receiver(只一次;勿用 srcdoc——会继承父 script-src 'self')
   useEffect(() => {
     const iframe = iframeRef.current
     if (!iframe) return

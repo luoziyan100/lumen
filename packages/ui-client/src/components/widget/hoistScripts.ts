@@ -1,18 +1,13 @@
 /**
- * [INPUT]: sanitize 后的 widget HTML;shell/desktop.ts 的 putWidgetScript(桌面壳登记脚本)
- * [OUTPUT]: hoistInlineScripts —— 内联 script 改 lumenwidget:// src;putWidgetScript
+ * [INPUT]: sanitize 后的 widget HTML;shell/desktop.ts 的 putWidgetScript(桌面壳登记脚本);origin.ts 的 widgetScriptUrl(登记脚本的唯一地址形状)
+ * [OUTPUT]: hoistInlineScripts —— 内联 script 改 lumenwidget://localhost/<id>.js src;putWidgetScript
  * [POS]: widget/ 终态预处理。桌面壳给每个 HTML 下发 CSP(script-src 'self' lumenwidget:+内联哈希),
  *        拦动态 textContent/blob/eval。宿主把内联登记成专用 scheme 再以 src 注入,
  *        父页不加 unsafe-inline/eval;浏览器开发没有壳,登记失败时保留原 HTML。
  * [PROTOCOL]: 变更时更新此头部,然后检查 CLAUDE.md
  */
 import { desktop } from '../../shell/desktop.ts'
-
-export const WIDGET_SCRIPT_SCHEME = 'lumenwidget'
-
-export function widgetScriptUrl(id: string): string {
-  return `${WIDGET_SCRIPT_SCHEME}://localhost/${id}.js`
-}
+import { widgetScriptUrl } from './origin.ts'
 
 /** 把内联 <script> 换成 src=lumenwidget://…;已有 src 的不动 */
 export async function hoistInlineScripts(

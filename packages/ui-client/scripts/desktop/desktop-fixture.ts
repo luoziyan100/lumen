@@ -1,7 +1,8 @@
 /**
  * [INPUT]: an explicit /tmp/lumen-el-* data root; the real mastra-service (createHttpService, service lock, discovery) with only the provider network replaced; test fixtures (pagedPdf, ensureTopic)
  * [OUTPUT]: a running isolated service whose discovery the desktop shell reads, seeded with one topic that fills every view: a two-section reading with a widget,
- *           a concept map (8 concepts, builds_on and alike), a board sheet drawn by the AI, two takeaways; prints `ready <port>` and stops on SIGTERM
+ *           a concept map (8 concepts, builds_on and alike), a board sheet drawn by the AI, two takeaways; a message containing WIDGET gets write_file preview.html, then a reply
+ *           with a show-widget fence and a link to preview.html (the conversation widget and the workspace HTML preview for assert-shell's frame walk); prints `ready <port>` and stops on SIGTERM
  * [POS]: the data both shells (Electron and the Tauri baseline) open for the side-by-side screenshots and the packaged-app assertions; never reads a formal root
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -28,12 +29,18 @@ const WIDGET = `<div style="padding:14px 16px;font-family:system-ui,sans-serif;b
 <input id="g" type="range" min="1" max="10" value="3" style="width:60%"/>
 <script>document.getElementById('g').addEventListener('input',function(e){document.getElementById('v').textContent=e.target.value})</script></div>`
 
+const PREVIEW = '<p id="p">preview</p><script>document.getElementById(\'p\').dataset.ready=\'1\'</script>'
+const CHAT_WIDGET = JSON.stringify({ title: '对话小实验', widget_code: '<div id="c">chat</div><script>document.getElementById(\'c\').dataset.ready=\'1\'</script>' })
+
 let item = '', calls = 0
 const quote = (i: number) => ({ kind: 'paper', itemId: item, page: i < 4 ? 1 : 2, quote: PAGES[i < 4 ? 0 : 1]![i % 4]! })
 const model = fixtureProvider(async request => {
   const index = request.messages.map(m => m.role).lastIndexOf('user')
   const done = request.messages.slice(index).filter(m => m.role === 'tool')
   const call = (name: string, args: unknown) => toolReply(name, args, `seed-${++calls}`)
+  if (JSON.stringify(request.messages[index]).includes('WIDGET')) {
+    return done.length === 0 ? call('write_file', { path: 'preview.html', content: PREVIEW }) : textReply(`看这个：\n\n\`\`\`show-widget\n${CHAT_WIDGET}\n\`\`\`\n\n[预览](preview.html)`)
+  }
   if (done.length === 0) return call('concept_write', {
     concepts: CONCEPTS.map((name, i) => ({ name, definition: { text: `${name}的一句定义`, source: quote(i) } })),
     mentions: CONCEPTS.map((name, i) => ({ concept: name, source: quote(i), ...(name === '基于结构的推断' ? { introduced: true } : {}) })),

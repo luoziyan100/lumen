@@ -1,25 +1,30 @@
 /**
- * [INPUT]: node:crypto sha256 and node:fs/promises; the built web bundle directory (dist/); scripts the trusted page registers through widget IPC; VISUAL_SCHEME from src/components/visual/frame.ts
- * [OUTPUT]: APP_SCHEME/APP_ORIGIN/WIDGET_SCHEME, CSP, PRIVILEGED_SCHEMES (all three custom schemes, lumenvisual: standard so the page's module imports are CORS requests), externalUrl (http(s) only, no control characters), isAppUrl (Node's URL gives custom schemes the origin "null", so protocol and host are compared), cspFor(html), mimeType, readInside(root, relative) (no .., no escape, regular files only; visual.ts reuses it), appFile(dist, url), WidgetScripts, widgetResponse
- * [POS]: the shell's two custom schemes without Electron imports, so tests reach them in plain Node. main.ts binds them to the window's session.
+ * [INPUT]: node:crypto sha256 and node:fs/promises; the built web bundle directory (dist/); scripts the trusted page registers through widget IPC; VISUAL_SCHEME from src/components/visual/frame.ts;
+ *          WIDGET_SCHEME, WIDGET_SCRIPT_HOST, WIDGET_HOST and RECEIVER_PATH from src/components/widget/origin.ts
+ * [OUTPUT]: APP_SCHEME/APP_ORIGIN/WIDGET_SCHEME, CSP, PRIVILEGED_SCHEMES (all three custom schemes; lumenvisual: and lumenwidget: standard so their hosts are sites), externalUrl (http(s) only, no control characters),
+ *           isAppUrl (Node's URL gives custom schemes the origin "null", so protocol and host are compared), cspFor(html), mimeType, readInside(root, relative) (no .., no escape, regular files only; visual.ts reuses it),
+ *           appFile(dist, url) (never the widget receiver), WidgetScripts, isWidgetReceiver(url), widgetResponse(store, receiver, url)
+ * [POS]: the shell's lumen:// and lumenwidget:// schemes without Electron imports, so tests reach them in plain Node. main.ts binds them to the window's session.
  *        lumen://app serves dist (inside the read-only app.asar, so paths are resolved, not realpath'd: asar has no realpath) with the Tauri-era CSP as a response header; every HTML also gets the sha256 of its inline scripts, as Tauri did,
- *        so the widget receiver's own script runs while page-made inline scripts stay blocked. lumenwidget:// serves only registered bytes.
+ *        so the widget receiver's own script runs while page-made inline scripts stay blocked. lumenwidget://localhost serves only registered bytes;
+ *        lumenwidget://w<16 hex> serves only the receiver (dist/widget-receiver.html, with the same cspFor header lumen://app gave it), so every widget is its own site and renderer
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { VISUAL_SCHEME } from '../src/components/visual/frame.ts'
+import { RECEIVER_PATH, WIDGET_HOST, WIDGET_SCHEME, WIDGET_SCRIPT_HOST } from '../src/components/widget/origin.ts'
 
+export { WIDGET_SCHEME }
 export const APP_SCHEME = 'lumen'
 export const APP_ORIGIN = `${APP_SCHEME}://app`
-export const WIDGET_SCHEME = 'lumenwidget'
 
-export const CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self' lumenvisual:"
+export const CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self' lumenvisual: lumenwidget:"
 
 export const PRIVILEGED_SCHEMES = [
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true } },
-  { scheme: WIDGET_SCHEME, privileges: { secure: true, corsEnabled: true } },
+  { scheme: WIDGET_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true } },
   { scheme: VISUAL_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
 ]
 
@@ -68,6 +73,7 @@ export async function readInside(root: string, relative: string): Promise<Buffer
 export async function appFile(dist: string, url: string): Promise<FileResponse> {
   if (!isAppUrl(url)) return { status: 404, headers: {} }
   const relative = decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '') || 'index.html'
+  if (`/${relative}` === RECEIVER_PATH) return { status: 404, headers: {} }
   const body = await readInside(dist, relative)
   if (!body) return { status: 404, headers: {} }
   const type = mimeType(relative)
@@ -92,8 +98,23 @@ export class WidgetScripts {
   get(id: string): string | undefined { return this.#map.get(id) }
 }
 
-export function widgetResponse(store: WidgetScripts, url: string): { status: number; body?: string; headers: Record<string, string> } {
-  const name = new URL(url).pathname.replace(/^\/+/, '')
+function widgetUrl(url: string): URL | null {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === `${WIDGET_SCHEME}:` && !parsed.username && !parsed.password && !parsed.port ? parsed : null
+  } catch { return null }
+}
+
+export function isWidgetReceiver(url: string): boolean {
+  const parsed = widgetUrl(url)
+  return !!parsed && WIDGET_HOST.test(parsed.host) && parsed.pathname === RECEIVER_PATH && !parsed.search
+}
+
+export function widgetResponse(store: WidgetScripts, receiver: string, url: string): { status: number; body?: string; headers: Record<string, string> } {
+  const parsed = widgetUrl(url)
+  if (parsed && isWidgetReceiver(url)) return { status: 200, body: receiver, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': cspFor(receiver), 'Cache-Control': 'no-store' } }
+  if (parsed?.host !== WIDGET_SCRIPT_HOST) return { status: 404, headers: {} }
+  const name = parsed.pathname.replace(/^\/+/, '')
   const code = store.get(name.endsWith('.js') ? name.slice(0, -3) : name)
   if (code === undefined) return { status: 404, headers: {} }
   return { status: 200, body: code, headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } }

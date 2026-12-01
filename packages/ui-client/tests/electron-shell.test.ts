@@ -2,7 +2,7 @@
  * [INPUT]: electron/connection.ts, files.ts, skills.ts, protocols.ts, locale.ts, visual.ts (the shell modules free of Electron imports); real temp files, symlinks and a loopback listener
  * [OUTPUT]: the Electron shell's security limits in plain Node: root choice and wake policy, private discovery, loopback-only endpoints; workspace and library
  *           path checks (escape, .., symlink, special file, item id), save limits (8 MiB JSON, 25 MiB bytes), safe names; skill packages (layout, exec bit, links, 32 MiB);
- *           the CSP equal to the Tauri one with inline-script hashes only, lumen:// path traversal, widget script store bounds; lumenvisual:// allowlist (receiver, kit .js/.css single names, exact vendor files and the d3 shell, single font names under a vendor dir) with ACAO null, snapshot rectangle bounds; external links http(s) only; native text table
+ *           the CSP equal to the Tauri one with inline-script hashes only, lumen:// path traversal, widget script store bounds; lumenwidget:// hosts (the receiver only on w<16 hex> with its cspFor header, scripts only on localhost, hoisted URLs surviving new URL); lumenvisual:// allowlist (receiver, kit .js/.css single names, exact vendor files and the d3 shell, single font names under a vendor dir) with ACAO null, snapshot rectangle bounds; external links http(s) only; native text table
  * [POS]: the unit half of the shell's security evidence; the packaged-app half (frames, preload reach, navigation, CSP in the running page) is scripts/desktop/assert-shell.mts
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -15,11 +15,13 @@ import { join } from 'node:path'
 import { SERVICE_LABEL, ServiceConnection, endpointAlive, readDiscovery, selectRoot, validateDiscovery } from '../electron/connection.ts'
 import { diagnosticContent, libraryFile, readableFile, safeName, validItemId, workspaceBytes, workspaceLocation } from '../electron/files.ts'
 import { SKILL_LIMITS, readSkillFile, readSkillFolder } from '../electron/skills.ts'
-import { CSP, WidgetScripts, appFile, cspFor, externalUrl, isAppUrl, widgetResponse } from '../electron/protocols.ts'
+import { CSP, WidgetScripts, appFile, cspFor, externalUrl, isAppUrl, isWidgetReceiver, widgetResponse } from '../electron/protocols.ts'
+import { hoistInlineScripts } from '../src/components/widget/hoistScripts.ts'
+import { widgetScriptUrl } from '../src/components/widget/origin.ts'
 import { nativeText, nativeTextIn, parseLocale, setLocale } from '../electron/locale.ts'
 import { isVisualReceiver, kitServed, snapshotRect, visualResponse } from '../electron/visual.ts'
 
-const TAURI_CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self' lumenvisual:"
+const TAURI_CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self' lumenvisual: lumenwidget:"
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `lumen-el-${name}-`)))
 
 test('root choice: default ~/.lumen-studio wakes only com.lumen.studio; explicit roots never wake; no fallback on bad input', () => {
@@ -184,20 +186,20 @@ test('CSP equals the Tauri one; HTML adds only its own inline script hashes', ()
   assert.equal(CSP, TAURI_CSP)
   assert.equal(cspFor('<script type="module" src="/a.js"></script>'), TAURI_CSP)
   const withInline = cspFor('<script>parent.postMessage(1,"*")</script><script src="x.js"></script>')
-  assert.match(withInline, /script-src 'self' lumenwidget: 'sha256-[A-Za-z0-9+/=]+'; frame-src 'self' lumenvisual:$/)
+  assert.match(withInline, /script-src 'self' lumenwidget: 'sha256-[A-Za-z0-9+/=]+'; frame-src 'self' lumenvisual: lumenwidget:$/)
   assert.ok(!/unsafe-inline'[^;]*lumenwidget|script-src[^;]*unsafe-(inline|eval)/.test(withInline))
 })
 
 test('lumen://app serves only files under dist, with the CSP on HTML', async () => {
   const dist = temp('dist')
-  writeFileSync(join(dist, 'index.html'), '<html><script>1</script></html>'); writeFileSync(join(dist, 'a.js'), 'x')
+  writeFileSync(join(dist, 'index.html'), '<html><script>1</script></html>'); writeFileSync(join(dist, 'a.js'), 'x'); writeFileSync(join(dist, 'widget-receiver.html'), 'receiver')
   writeFileSync(join(dist, '..', 'secret.txt'), 'no')
   const index = await appFile(dist, 'lumen://app/')
   assert.equal(index.status, 200)
   assert.match(index.headers['Content-Security-Policy']!, /sha256-/)
   assert.equal((await appFile(dist, 'lumen://app/a.js')).headers['Content-Type'], 'text/javascript; charset=utf-8')
   assert.equal((await appFile(dist, 'lumen://app/a.js')).headers['Content-Security-Policy'], undefined)
-  for (const url of ['lumen://app/../secret.txt', 'lumen://app/%2e%2e/secret.txt', 'lumen://app/..%2Fsecret.txt', 'lumen://other/index.html', 'lumen://app/missing.js', 'lumen://app/x%00.js']) {
+  for (const url of ['lumen://app/../secret.txt', 'lumen://app/%2e%2e/secret.txt', 'lumen://app/..%2Fsecret.txt', 'lumen://other/index.html', 'lumen://app/missing.js', 'lumen://app/x%00.js', 'lumen://app/widget-receiver.html']) {
     assert.equal((await appFile(dist, url)).status, 404, url)
   }
   assert.ok(isAppUrl('lumen://app/index.html'))
@@ -250,15 +252,48 @@ test('visual snapshot: finite rectangles inside 4096 per side only, rounded for 
   }
 })
 
+const RECEIVER = '<html><script>parent.postMessage(1,"*")</script></html>'
+
 test('widget scripts: only registered bytes, 256 KiB each, 64 kept', () => {
   const store = new WidgetScripts()
   const id = store.put('console.log(1)')
-  assert.deepEqual(widgetResponse(store, `lumenwidget://localhost/${id}.js`), { status: 200, body: 'console.log(1)', headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } })
-  assert.equal(widgetResponse(store, 'lumenwidget://localhost/999.js').status, 404)
+  assert.deepEqual(widgetResponse(store, RECEIVER, `lumenwidget://localhost/${id}.js`), { status: 200, body: 'console.log(1)', headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } })
+  assert.equal(widgetResponse(store, RECEIVER, 'lumenwidget://localhost/999.js').status, 404)
   assert.throws(() => store.put('x'.repeat(256 * 1024 + 1)), /too large/)
   assert.throws(() => store.put(42), /text/)
   for (let i = 0; i < 64; i++) store.put(`s${i}`)
-  assert.equal(widgetResponse(store, `lumenwidget://localhost/${id}.js`).status, 404, 'the oldest is evicted at 64')
+  assert.equal(widgetResponse(store, RECEIVER, `lumenwidget://localhost/${id}.js`).status, 404, 'the oldest is evicted at 64')
+})
+
+test('lumenwidget://w<16 hex> serves the receiver only, with the CSP lumen://app gave it; scripts only on localhost', () => {
+  const store = new WidgetScripts()
+  const id = store.put('console.log(1)')
+  const receiver = widgetResponse(store, RECEIVER, 'lumenwidget://w0123456789abcdef/widget-receiver.html')
+  assert.equal(receiver.status, 200)
+  assert.equal(receiver.body, RECEIVER)
+  assert.equal(receiver.headers['Content-Type'], 'text/html; charset=utf-8')
+  assert.equal(receiver.headers['Content-Security-Policy'], cspFor(RECEIVER))
+  assert.match(receiver.headers['Content-Security-Policy']!, /script-src 'self' lumenwidget: 'sha256-[A-Za-z0-9+/=]+';/)
+  for (const url of [`lumenwidget://w0123456789abcdef/${id}.js`, 'lumenwidget://localhost/widget-receiver.html', 'lumenwidget://w0123456789abcdef/widget-receiver.html?x=1', 'lumenwidget://w0123456789abcdef/index.html',
+    'lumenwidget://w0123/widget-receiver.html', 'lumenwidget://W0123456789ABCDEF/widget-receiver.html', 'lumenwidget://v0123456789abcdef/widget-receiver.html', 'lumenwidget://other/widget-receiver.html',
+    `lumenwidget://other/${id}.js`, `lumenwidget://localhost:81/${id}.js`, `lumenwidget://user@localhost/${id}.js`, 'lumen://app/widget-receiver.html', 'nope']) {
+    assert.equal(widgetResponse(store, RECEIVER, url).status, 404, url)
+  }
+  assert.ok(isWidgetReceiver('lumenwidget://wfedcba9876543210/widget-receiver.html'))
+  for (const url of ['lumenwidget://w0123456789abcdef/widget-receiver.html?x=1', 'lumenwidget://localhost/widget-receiver.html', 'lumenwidget://w0123456789abcdef/1.js', 'lumen://app/widget-receiver.html', 'http://localhost:5180/widget-receiver.html', 'nope']) {
+    assert.equal(isWidgetReceiver(url), false, url)
+  }
+})
+
+test('a hoisted script URL survives new URL and still reaches its registered bytes', async () => {
+  const store = new WidgetScripts()
+  const html = await hoistInlineScripts('<p>x</p><script>document.body.dataset.ok="1"</script>', async code => store.put(code))
+  const src = /src="([^"]+)"/.exec(html)![1]!
+  assert.equal(src, widgetScriptUrl('1'))
+  assert.equal(new URL(src).href, src, 'scheme, host and path keep their case and shape')
+  const answer = widgetResponse(store, RECEIVER, new URL(src).href)
+  assert.equal(answer.status, 200)
+  assert.equal(answer.body, 'document.body.dataset.ok="1"')
 })
 
 test('external links: http(s) only, no control characters', () => {

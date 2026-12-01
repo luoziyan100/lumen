@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Vite、React、正式或显式 Mastra 数据目录
- * [OUTPUT]: 开发服务和桌面网页构建配置；Excalidraw 字体自托管在同源 excalidraw/fonts/，构建时删掉它的 esm.sh 字体回退源（#12609，写法变了构建失败）；Excalidraw 预先进依赖优化，开发时第一次打开白板不再整页重载；可视化 kit 由 scripts/vite-visual-kit.ts 发出，frame-src 另放行桌面的 lumenvisual: 源
+ * [OUTPUT]: 开发服务和桌面网页构建配置；Excalidraw 字体自托管在同源 excalidraw/fonts/，构建时删掉它的 esm.sh 字体回退源（#12609，写法变了构建失败）；Excalidraw 预先进依赖优化，开发时第一次打开白板不再整页重载；可视化 kit 由 scripts/vite-visual-kit.ts 发出，frame-src 另放行桌面的 lumenvisual: 与 lumenwidget: 源（每个可视化页、每个 widget 一个一次性主机）
  * [POS]: 浏览器开发入口，也是 desktop:dev 的页面来源；只注入私有 Mastra 发现身份（桌面壳在场时 shell/desktop.ts 以壳给的为准），失败显示可重试错误，无旧 WS 回退
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -54,7 +54,7 @@ function injectCsp(): Plugin {
     "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
     "object-src 'none'",
     "base-uri 'self'",
-    "frame-src 'self' lumenvisual:", // widget receiver 同源页(非 srcdoc,避开父 script-src 继承)
+    "frame-src 'self' lumenvisual: lumenwidget:", // widget receiver:开发是同源页,桌面是 lumenwidget://w<16 位十六进制>(都非 srcdoc,避开父 script-src 继承)
     "frame-ancestors 'none'", // 防点击劫持(反代 HTTP header 里真正生效)
   ].join('; ')
   return {

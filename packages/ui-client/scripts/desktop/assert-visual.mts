@@ -23,6 +23,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => { results.push({ 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 const fixture: ChildProcess = spawn(process.execPath, ['--experimental-strip-types', fileURLToPath(new URL('./visual-fixture.ts', import.meta.url)), ROOT], { stdio: ['pipe', 'pipe', 'inherit'] })
+process.once('exit', () => fixture.kill('SIGTERM'))
 const waiting: ((line: string) => void)[] = []
 let buffered = ''
 fixture.stdout!.on('data', chunk => {

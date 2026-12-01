@@ -2,6 +2,8 @@
  * [INPUT]: a packaged test copy of the shell (APP, never the formal identity: the script refuses a userData that is not LumenEl), an isolated root (ROOT, /tmp/lumen-el-* only)
  *          served by desktop-fixture.ts which this script starts and restarts; Playwright's _electron driver (main-process evaluate, frames)
  * [OUTPUT]: PASS/FAIL lines and shell-assert.json in OUT: storage location; trust (the top page has window.lumen and the identity, the sandboxed widget frame has neither and cannot reach parent);
+ *           the widget origin (the receiver only on lumenwidget://w<16 hex> with the receiver's CSP header, registered scripts only on localhost with ACAO *, other hosts and paths 404, frames reach only the receiver, a registered id asked on the widget's own host never runs);
+ *           the frame walk (reading with its widget and the PDF split, every view, settings, a conversation widget, the workspace HTML preview: will-frame-navigate blocks nothing but the probes);
  *           the visual origin (receiver, kit, listed vendor files and a KaTeX font answer 200 with ACAO null, the rest 404; a frame loads only the receiver; visualSnapshot gives a PNG of the asked rectangle);
  *           bridge refusals (paths, .., ids, sizes, non-http links) with no dialog or system open reached; navigation and window.open kept out and handed to the browser;
  *           CSP (header equals the Tauri CSP, injected inline script and eval blocked, lumenwidget: scripts run in the widget); window title, title bar buttons (read through System Events), theme and native dialog language;
@@ -20,11 +22,12 @@ const ROOT = process.env.ROOT ?? '/tmp/lumen-el-assert'
 const OUT = process.env.OUT ?? '/tmp/lumen-el-assert-out'
 if (!ROOT.startsWith('/tmp/lumen-el-')) throw new Error('ROOT must be /tmp/lumen-el-*')
 mkdirSync(OUT, { recursive: true })
-const TAURI_CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self' lumenvisual:"
+const TAURI_CSP = "default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'self' lumenwidget:; frame-src 'self' lumenvisual: lumenwidget:"
 const results: { name: string; ok: boolean; detail?: unknown }[] = []
 const check = (name: string, ok: boolean, detail?: unknown) => { results.push({ name, ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ' ' + JSON.stringify(detail).slice(0, 300)}`) }
 
 let fixture: ChildProcess | undefined
+process.once('exit', () => fixture?.kill('SIGTERM'))
 async function startFixture() {
   const script = fileURLToPath(new URL('./desktop-fixture.ts', import.meta.url))
   fixture = spawn(process.execPath, ['--experimental-strip-types', script, ROOT], { stdio: ['ignore', 'pipe', 'inherit'] })
@@ -52,8 +55,14 @@ async function launch() {
     dialog.showSaveDialog = (async (...args: unknown[]) => { record.saves.push(args.at(-1)); return { canceled: true, filePath: '' } }) as typeof dialog.showSaveDialog
   })
   const page = await app.firstWindow()
+  await app.evaluate(({ BrowserWindow }) => {
+    const record = globalThis as unknown as { blocked: string[] }
+    record.blocked = []
+    BrowserWindow.getAllWindows()[0]!.webContents.on('will-frame-navigate', event => { if (!event.isMainFrame && event.defaultPrevented) record.blocked.push(event.url) })
+  })
   return { app, page, userData }
 }
+const blockedFrames = (app: Awaited<ReturnType<typeof launch>>['app']) => app.evaluate(() => (globalThis as unknown as { blocked: string[] }).blocked.slice())
 const recorded = (app: Awaited<ReturnType<typeof launch>>['app']) => app.evaluate(() => {
   const record = globalThis as unknown as { opened: string[]; openedPaths: string[]; saves: { title?: string }[] }
   return { opened: record.opened, openedPaths: record.openedPaths, saves: record.saves.map(save => save?.title ?? null) }
@@ -76,7 +85,7 @@ await page.waitForFunction(() => document.querySelectorAll('iframe').length > 0,
 const receiver = () => page.frames().find(frame => frame !== page.mainFrame() && frame.url().includes('widget-receiver'))
 for (let wait = 0; !receiver() && wait < 75; wait++) await page.waitForTimeout(200)
 const widget = receiver()
-check('trust: the widget frame is the sandboxed receiver', !!widget, widget?.url())
+check('trust: the widget frame is the sandboxed receiver on a one-time lumenwidget://w<16 hex> host', !!widget && /^lumenwidget:\/\/w[0-9a-f]{16}\/widget-receiver\.html$/.test(widget.url()), widget?.url())
 if (widget) {
   await widget.waitForSelector('#g', { timeout: 15_000 })
   const inside = await widget.evaluate(() => {
@@ -154,6 +163,64 @@ check('visual: a frame may load the receiver on a v<16 hex> host and nothing els
 const shot = await page.evaluate(() => (window as unknown as { lumen: { visualSnapshot(rect: object): Promise<string> } }).lumen.visualSnapshot({ x: 10, y: 20, width: 300, height: 200 }))
 const png = Buffer.from(shot, 'base64'), scale = await app.evaluate(({ screen, BrowserWindow }) => screen.getDisplayMatching(BrowserWindow.getAllWindows()[0]!.getBounds()).scaleFactor)
 check('visual: visualSnapshot returns a PNG of exactly the asked rectangle', png.subarray(1, 4).toString() === 'PNG' && png.readUInt32BE(16) === 300 * scale && png.readUInt32BE(20) === 200 * scale, { width: png.readUInt32BE(16), height: png.readUInt32BE(20), scale })
+
+// ---- Widget origin: the receiver only on lumenwidget://w<16 hex>, registered scripts only on localhost; frames reach only the receiver ----
+const WHOST = 'lumenwidget://w0123456789abcdef'
+const scriptId = await page.evaluate(() => (window as unknown as { lumen: { putWidgetScript(code: string): Promise<string> } }).lumen.putWidgetScript('document.body.dataset.registered = location.href'))
+const widgetServed = await app.evaluate(async ({ BrowserWindow }, urls) => {
+  const session = BrowserWindow.getAllWindows()[0]!.webContents.session
+  return Promise.all(urls.map(async url => { const answer = await session.fetch(url); return { url, status: answer.status, acao: answer.headers.get('access-control-allow-origin'), csp: answer.headers.get('content-security-policy') } }))
+}, [`${WHOST}/widget-receiver.html`, `lumenwidget://localhost/${scriptId}.js`,
+  'lumenwidget://localhost/widget-receiver.html', `${WHOST}/${scriptId}.js`, `${WHOST}/index.html`, `${WHOST}/widget-receiver.html?x=1`, `lumenwidget://other/${scriptId}.js`, 'lumenwidget://localhost/99999.js', 'lumen://app/widget-receiver.html'])
+const [receiverAnswer, scriptAnswer] = widgetServed
+check('widget: the receiver answers 200 on a w<16 hex> host with the CSP lumen://app gave it (the Tauri CSP plus its own script hash)', receiverAnswer!.status === 200 && /script-src 'self' lumenwidget: 'sha256-[A-Za-z0-9+/=]+';/.test(receiverAnswer!.csp ?? '') && receiverAnswer!.csp!.replace(/ 'sha256-[A-Za-z0-9+/=]+'/g, '') === TAURI_CSP, receiverAnswer)
+check('widget: a registered script answers 200 on localhost with Access-Control-Allow-Origin *', scriptAnswer!.status === 200 && scriptAnswer!.acao === '*', scriptAnswer)
+check('widget: the receiver on localhost, a script on a w host, other paths, a query, other hosts, an unknown id and lumen://app/widget-receiver.html answer 404', widgetServed.slice(2).every(answer => answer.status === 404), widgetServed.slice(2))
+const widgetProbes = ['lumen://app/index.html', `lumenwidget://localhost/${scriptId}.js`, `${WHOST}/index.html`, 'lumenwidget://localhost/widget-receiver.html']
+const blockedBefore = (await blockedFrames(app)).length
+await page.evaluate(urls => urls.forEach(url => { const frame = document.createElement('iframe'); frame.sandbox.add('allow-scripts'); frame.src = url; frame.className = 'probe-widget'; document.body.append(frame) }),
+  [`${WHOST}/widget-receiver.html`, ...widgetProbes])
+await page.waitForTimeout(1500)
+const probeFrames = page.frames().filter(frame => frame !== page.mainFrame()).map(frame => frame.url()).filter(url => url.startsWith('lumenwidget:') || url.startsWith('lumen:')).filter(url => url !== widget?.url())
+await page.evaluate(() => document.querySelectorAll('.probe-widget').forEach(frame => frame.remove()))
+const probesBlocked = (await blockedFrames(app)).slice(blockedBefore)
+check('widget: a frame may load the receiver on a w<16 hex> host and nothing else (not lumen://app, not a script, not localhost); the guard blocked each probe', probeFrames.length === 1 && probeFrames[0] === `${WHOST}/widget-receiver.html` && widgetProbes.every(url => probesBlocked.includes(url)), { probeFrames, probesBlocked })
+if (widget) {
+  const ran = await widget.evaluate(async id => {
+    const own = location.href.replace(/\/widget-receiver\.html$/, '')
+    for (const src of [`${own}/${id}.js`, 'lumenwidget://localhost/99999.js']) await new Promise<void>(resolve => { const s = document.createElement('script'); s.src = src; s.onload = () => resolve(); s.onerror = () => resolve(); document.body.append(s) })
+    return document.body.dataset.registered ?? null
+  }, scriptId)
+  check('widget: a registered id asked on the widget\'s own host and an unregistered id never run', ran === null, { ran })
+}
+
+// ---- Frame walk: no product frame is blocked (Q1: packaged frames reach only the two receivers) ----
+const tabs = await page.locator('.studio-views:not(.studio-views-ghost) [role=tab]').count()
+const frameReady = async (selector: string) => { for (let wait = 0; wait < 50; wait++) { for (const frame of page.frames()) if (await frame.evaluate(s => document.querySelector(s)?.getAttribute('data-ready') === '1', selector).catch(() => false)) return frame.url(); await page.waitForTimeout(200) } return null }
+let chatFrame: string | null = null, previewFrame: string | null = null
+try {
+  if (!(await page.locator('.composer-input').isVisible())) { await page.locator('.sprite-orb').focus(); await page.keyboard.press('Enter') }
+  await page.waitForSelector('.composer-input', { state: 'visible' })
+  await page.fill('.composer-input', 'WIDGET'); await page.press('.composer-input', 'Enter')
+  await page.waitForSelector('.mw-transcript .widget-frame iframe', { timeout: 30_000 })
+  chatFrame = await frameReady('#c')
+  await page.locator('.mw-transcript a', { hasText: '预览' }).click()
+  previewFrame = await frameReady('#p')
+  await page.locator('.reader-actions .reader-action').last().click()
+  await page.locator('.reading-section .source-chip').first().evaluate(chip => (chip as HTMLElement).click())
+  await page.waitForSelector('.reader-actions', { timeout: 15_000 }); await page.waitForTimeout(1500)
+  await page.locator('.reader-actions .reader-action').last().click()
+  for (let i = 0; i < tabs; i++) { await page.locator('.studio-views:not(.studio-views-ghost) [role=tab]').nth(i).click(); await page.waitForTimeout(1200) }
+  await page.locator('button.studio-item', { hasText: /设置|Settings/ }).click(); await page.waitForTimeout(1200); await page.keyboard.press('Escape')
+} catch (error) {
+  await page.screenshot({ path: `${OUT}/frame-walk-failure.png` })
+  check('frames: the walk ran to the end', false, String(error).slice(0, 300))
+}
+const probeUrls = new Set([`${KIT}stage.js`, 'lumenvisual://localhost/visual-receiver.html', ...widgetProbes])
+const walked = (await blockedFrames(app)).filter(url => !probeUrls.has(url))
+const seen = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.framesInSubtree.filter(frame => frame.parent).map(frame => frame.url))
+check('frames: a conversation widget and the workspace HTML preview draw on their own w<16 hex> hosts', [chatFrame, previewFrame].every(url => !!url && /^lumenwidget:\/\/w[0-9a-f]{16}\/widget-receiver\.html$/.test(url)) && chatFrame !== previewFrame, { chatFrame, previewFrame })
+check('frames: from launch through reading, the PDF split, every view, settings, the conversation widget and the HTML preview, the guard blocked nothing but the probes', walked.length === 0, { walked, tabs, seen })
 
 // ---- Navigation and new windows ----
 await page.evaluate(() => { location.href = 'https://example.com/navigate' })

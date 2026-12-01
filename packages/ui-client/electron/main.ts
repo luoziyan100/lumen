@@ -1,10 +1,11 @@
 /**
- * [INPUT]: Electron app/BrowserWindow/session/protocol/Menu/shell; connection.ts for discovery; protocols.ts for lumen:// and lumenwidget://; visual.ts and src/components/visual/receiver.html for lumenvisual://; ipc.ts for the bridge's handlers
- * [OUTPUT]: the desktop process: one 1160×800 window with macOS sidebar vibrancy, close-to-hide, Dock reopen, ⌘Q quit; trusted-page navigation guard (frames: trusted pages, about:blank/srcdoc, the visual receiver); background discovery refresh
+ * [INPUT]: Electron app/BrowserWindow/session/protocol/Menu/shell; connection.ts for discovery; protocols.ts and dist/widget-receiver.html for lumen:// and lumenwidget://; visual.ts and src/components/visual/receiver.html for lumenvisual://; ipc.ts for the bridge's handlers
+ * [OUTPUT]: the desktop process: one 1160×800 window with macOS sidebar vibrancy, close-to-hide, Dock reopen, ⌘Q quit; trusted-page navigation guard (frames: about:blank/srcdoc, the visual and widget receivers, and the dev origin when developing); background discovery refresh
  * [POS]: the thin shell's entry. It never owns the Mastra service (launchd does); it finds it, hands the identity to the trusted top page only,
  *        and keeps every other page, frame and window out. An explicit data root gets its own persistent partition, as Tauri's per-root WebKit store did.
  *        IsolateSandboxedIframes is pinned on (Electron 45 already defaults to it): an opaque-origin widget runs in its own renderer, so `while (true) {}` there leaves this page answering.
- *        Every visual page has its own host (lumenvisual://v<16 hex>), so each is its own site with its own renderer, apart from this page and from each other
+ *        Every visual page and every widget has its own host (lumenvisual://v<16 hex>, lumenwidget://w<16 hex>), so each is its own site with its own renderer, apart from this page and from each other.
+ *        A packaged app has no frame on lumen://app, so frames may load only those two receivers (Q1 of task 2026-11-30-lumen-sandbox-followup)
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { app, BrowserWindow, Menu, protocol, session, shell, type Session } from 'electron'
@@ -13,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { selectRoot, ServiceConnection, type Connection } from './connection.ts'
-import { APP_ORIGIN, APP_SCHEME, PRIVILEGED_SCHEMES, WIDGET_SCHEME, WidgetScripts, appFile, externalUrl, isAppUrl, widgetResponse } from './protocols.ts'
+import { APP_ORIGIN, APP_SCHEME, PRIVILEGED_SCHEMES, WIDGET_SCHEME, WidgetScripts, appFile, externalUrl, isAppUrl, isWidgetReceiver, widgetResponse } from './protocols.ts'
 import { registerBridge } from './ipc.ts'
 import { isVisualReceiver, visualResponse } from './visual.ts'
 import { VISUAL_SCHEME } from '../src/components/visual/frame.ts'
@@ -30,9 +31,12 @@ let quitting = false
 protocol.registerSchemesAsPrivileged(PRIVILEGED_SCHEMES)
 app.commandLine.appendSwitch('enable-features', 'IsolateSandboxedIframes')
 
-export function trustedPage(url: string): boolean {
-  if (isAppUrl(url)) return true
+function devPage(url: string): boolean {
   try { return devUrl !== undefined && DEV_ORIGINS.includes(new URL(url).origin) } catch { return false }
+}
+
+export function trustedPage(url: string): boolean {
+  return isAppUrl(url) || devPage(url)
 }
 
 function push(connection: Connection) {
@@ -54,12 +58,13 @@ function partitionSession(): Session {
 function serve(target: Session) {
   const dist = path.join(app.getAppPath(), 'dist')
   const receiver = readFileSync(path.join(app.getAppPath(), 'src/components/visual/receiver.html'), 'utf8')
+  const widgetReceiver = readFileSync(path.join(dist, 'widget-receiver.html'), 'utf8')
   target.protocol.handle(APP_SCHEME, async request => {
     const file = await appFile(dist, request.url)
     return new Response(file.body ? new Uint8Array(file.body) : null, { status: file.status, headers: file.headers })
   })
   target.protocol.handle(WIDGET_SCHEME, request => {
-    const result = widgetResponse(widgets, request.url)
+    const result = widgetResponse(widgets, widgetReceiver, request.url)
     return new Response(result.body ?? null, { status: result.status, headers: result.headers })
   })
   target.protocol.handle(VISUAL_SCHEME, async request => {
@@ -90,7 +95,7 @@ function guard(contents: Electron.WebContents) {
   contents.on('will-frame-navigate', event => {
     if (event.isMainFrame) return
     const url = event.url
-    if (url === 'about:blank' || url === 'about:srcdoc' || trustedPage(url) || isVisualReceiver(url)) return
+    if (url === 'about:blank' || url === 'about:srcdoc' || isVisualReceiver(url) || isWidgetReceiver(url) || devPage(url)) return
     event.preventDefault()
   })
   contents.on('will-attach-webview', event => event.preventDefault())
