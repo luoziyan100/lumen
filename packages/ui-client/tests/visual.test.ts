@@ -22,7 +22,7 @@ const tool = (id: string, toolName: string, args: unknown, result?: unknown) => 
 test('the visual messages are the program\'s words, never the person\'s', () => {
   assert.equal(userWords(MODEL_TEXT.visualMake('圆上的点（第二版）', 'item-1')), '')
   assert.equal(userWords(MODEL_TEXT.visualFix('圆上的点', 2, 'TypeError: x is undefined\n  at page', 'item-1')), '')
-  assert.match(MODEL_TEXT.visualFix('t', 1, 'e'.repeat(2000), 'i'), /^可视化页面运行出错：《t》第 1 版\n\ne{800}\n\n/)
+  assert.match(MODEL_TEXT.visualFix('t', 1, 'e'.repeat(2000), 'i'), /^可视化页面运行出错：《t》第 1 版\n\ne{1600}\n\n/)
 })
 
 test('refresh signal and follow target', () => {

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: none
  * [OUTPUT]: MODEL_TEXT: the fixed text the UI puts into messages it sends to the model (uploaded-material list, current draft, diagram fix request,
- *           a reading widget's runtime fix request (widgetFix), the Visuals view's two requests (visualMake from the Materials row, visualFix from 「请 AI 修正」) and the breaker's reason (visualHung, the error of a hung version's look and of its fix request), the two quote lines of a question asked from a widget (widgetAsk, read back by WIDGET_ASK_TITLE), the two quote lines of a question asked from a half-step (stepAsk, read back by STEP_ASK), the request to write a reading, a question about a reading's sentence — the reading parser in studio/reading-ask.ts reads the latter back — and a widget's message)
+ *           a page's runtime error with its place and code (pageError, composed by components/codeFrame.ts), a reading widget's runtime fix request (widgetFix), the Visuals view's two requests (visualMake from the Materials row, visualFix from 「请 AI 修正」) and the breaker's reason (visualHung, the error of a hung version's look and of its fix request), the two quote lines of a question asked from a widget (widgetAsk, read back by WIDGET_ASK_TITLE), the two quote lines of a question asked from a half-step (stepAsk, read back by STEP_ASK), the request to write a reading, a question about a reading's sentence — the reading parser in studio/reading-ask.ts reads the latter back — and a widget's message)
  * [POS]: not a UI catalog and not switched by language: what the model reads stays Chinese until prompts are translated (i18n I8, owner's call).
  *        It lives next to the catalogs so a future prompt translation finds every model-facing string in one folder. The transcript also strips
  *        the material list back out of user messages by matching `uploadedMaterials`, so that marker must not change with the UI language. The service's
@@ -26,13 +26,15 @@ export const MODEL_TEXT = {
   visualMake: (title: string, itemId: string) => `请为《${title}》做一件可视化。（材料 id：${itemId}）`,
   visualHung: '这一版上次打开后没交回就被中断：应用被冻住或被强制退出。桌面不再自动运行它；查死循环或长时间的同步计算。',
   visualFix: (title: string, version: number, error: string, itemId: string) =>
-    `可视化页面运行出错：《${title}》第 ${version} 版\n\n${error.trim().slice(0, 800)}\n\n请先用 visual_look({ itemId: "${itemId}" }) 看自检报告，只改出错的部分，再用 visual_write 写一版。`,
+    `可视化页面运行出错：《${title}》第 ${version} 版\n\n${error.trim().slice(0, 1600)}\n\n请先用 visual_look({ itemId: "${itemId}" }) 看自检报告，只改出错的部分，再用 visual_write 写一版。`,
   /** A question asked from a reading: the quote as a Markdown quote, then where it sits (the paragraph's block id last, so a footprint finds its block after the sentence changed and the model can patch it), then the person's own words. `READING_MARK` begins the second line. */
   askReading: (quote: string, section: string, item: string, words: string, blockId?: string) => `${quote.split('\n').map(line => `> ${line}`).join('\n')}\n${READING_MARK}《${item}》· ${section}${blockId ? `（段 ${blockId}）` : ''}\n\n${words}`,
   /** What a widget sends back (a guess, a parameter): the conversation answers it like any message, sediment never keeps it (R13) */
   widgetSend: (text: string) => `${WIDGET_MARK}\n\n${text.trim()}`,
+  /** A runtime error of the page's own code (components/codeFrame.ts): the message, the place in the page as the model wrote it, and the numbered lines there with the line marked */
+  pageError: (message: string, line: number, column: number, frame: string) => `${message.trim()}\n位置：第 ${line} 行第 ${column} 列${frame ? `\n${frame}` : ''}`,
   /** 「请 AI 修正」 under a reading widget that threw at runtime: names where it is, the error and the block's ids, and asks to read that block and patch only what broke; the service reads it as not the person's words */
-  widgetFix: (item: string, section: string, title: string, error: string, itemId: string, blockId: string) => `解读里的小实验运行出错：《${item}》· ${section}「${title}」\n\n${error.trim().slice(0, 800)}\n\n请先用 reading_view({ itemId: "${itemId}", blockId: "${blockId}" }) 读这一块的原文，再用 reading_patch 只改出错的部分，其余内容不变。`,
+  widgetFix: (item: string, section: string, title: string, error: string, itemId: string, blockId: string) => `解读里的小实验运行出错：《${item}》· ${section}「${title}」\n\n${error.trim().slice(0, 1600)}\n\n请先用 reading_view({ itemId: "${itemId}", blockId: "${blockId}" }) 读这一块的原文，再用 reading_patch 只改出错的部分，其余内容不变。`,
   /** The quote of a question asked from a widget: the title line, then the current values line with toggles as 开/关 */
   widgetAsk: {
     title: (title: string) => `小实验「${title}」`,

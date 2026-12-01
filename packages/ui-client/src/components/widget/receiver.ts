@@ -62,7 +62,10 @@ document.addEventListener('securitypolicyviolation',function(e){
   _diag('csp',{directive:String(e.violatedDirective||''),blocked:String(e.blockedURI||''),disposition:String(e.disposition||'')});
 });
 window.addEventListener('error',function(e){
-  _diag('error',{message:String(e.message||''),src:String(e.filename||''),line:e.lineno||0});
+  _diag('error',{message:String(e.message||''),src:String(e.filename||''),line:e.lineno||0,column:e.colno||0});
+});
+window.addEventListener('unhandledrejection',function(e){
+  var r=e.reason;_diag('error',{message:'Unhandled rejection: '+String(r&&r.message||r),src:'',line:0,column:0});
 });
 function _h(){
   if(_t)clearTimeout(_t);
