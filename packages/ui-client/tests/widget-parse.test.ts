@@ -82,6 +82,16 @@ describe('hoistInlineScripts', () => {
     assert.match(out, new RegExp(widgetScriptUrl('7').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
     assert.ok(!out.includes('foo()'))
   })
+
+  it('非 JS 数据块（如 application/json）原样保留，type="module" 保留类型且支持带空白的闭合标签', async () => {
+    const put: string[] = []
+    const html = '<script type="application/json" id="d">{"v":42}</script><script type="module">export const x = 1</script ><script>run()</script>'
+    const out = await hoistInlineScripts(html, async (code) => { put.push(code); return String(put.length) })
+    assert.equal(put.length, 2)
+    assert.ok(out.includes('<script type="application/json" id="d">{"v":42}</script>'))
+    assert.ok(out.includes(`<script type="module" src="${widgetScriptUrl('1')}"></script>`))
+    assert.ok(out.includes(`<script src="${widgetScriptUrl('2')}"></script>`))
+  })
 })
 
 describe('receiver 走查仪表', () => {
@@ -113,6 +123,25 @@ describe('receiver 走查仪表', () => {
       assert.equal((dom.window as typeof dom.window & { __runs?: number }).__runs, 1)
       dom.window.document.getElementById('b')?.dispatchEvent(new dom.window.Event('click', { bubbles: true }))
       assert.equal((dom.window as typeof dom.window & { __clicks?: number }).__clicks, 1)
+    } finally {
+      dom.window.close()
+    }
+  })
+
+  it('非 JS 数据脚本留在 DOM 中，后续脚本可直接按 id 读取', async () => {
+    const html = '<script type="application/json" id="payload">{"v":42}</script><script>window.__val=JSON.parse(document.getElementById("payload").textContent).v</script>'
+    const srcdoc = buildReceiverSrcdoc('', false)
+    const dom = new JSDOM(srcdoc, {
+      runScripts: 'dangerously',
+      pretendToBeVisual: true,
+      beforeParse(window) {
+        window.ResizeObserver = class { observe() {} disconnect() {} } as unknown as typeof window.ResizeObserver
+      },
+    })
+    try {
+      dom.window.postMessage({ type: WIDGET_FINALIZE, html, generation: 1 }, '*')
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      assert.equal((dom.window as typeof dom.window & { __val?: number }).__val, 42)
     } finally {
       dom.window.close()
     }

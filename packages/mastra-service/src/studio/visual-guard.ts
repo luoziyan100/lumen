@@ -1,6 +1,6 @@
 /**
  * [INPUT]: acorn's parser (locations on, latest ECMAScript); nothing from the stores
- * [OUTPUT]: SCRIPT and CLASSIC (how a page's scripts are found, shared with visual-check.ts), pageScripts (each inline script with its type and offset in the page),
+ * [OUTPUT]: SCRIPT and CLASSIC (how a page's scripts are found, shared with visual-check.ts), pageScripts (each inline executable script outside HTML comments, with its type, tagStart and body offset in the page),
  *           LOOP_LIMIT_MS, GUARD_VERSION (part of the route's ETag), guardVisualHtml (the page as the desktop runs it: every loop of the page's own scripts checks the clock),
  *           VisualParseError (a script acorn cannot parse, with its line and column in the page), parseScript (one page script's acorn tree), walk (a pre-order walk that carries a context down),
  *           position (an offset of the page as its line and column)
@@ -33,7 +33,7 @@ if(now-t0<=${LOOP_LIMIT_MS})return;var message='循环超过 1 秒被打断：'+
 if(!told){told=true;try{parent.postMessage({type:'lumen:diag',kind:'error',message:message,source:'loop'},'*')}catch(e){}}
 throw new Error(message)}})();</script>`
 
-export interface PageScript { index: number; module: boolean; start: number; body: string }
+export interface PageScript { index: number; module: boolean; tagStart: number; start: number; body: string }
 
 export class VisualParseError extends Error {
   readonly script: number
@@ -47,14 +47,18 @@ export class VisualParseError extends Error {
   }
 }
 
+const COMMENT_OR_SCRIPT = /<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
+
 export function pageScripts(html: string): PageScript[] {
   const found: PageScript[] = []
   let index = 0
-  for (const match of html.matchAll(SCRIPT)) {
+  for (const match of html.matchAll(COMMENT_OR_SCRIPT)) {
+    if (match[1] === undefined) continue
     index++
-    const type = /\btype\s*=\s*["']?([^"'\s>]*)/i.exec(match[1]!)?.[1]?.toLowerCase() ?? ''
+    const type = /\btype\s*=\s*["']?([^"'\s>]*)/i.exec(match[1])?.[1]?.toLowerCase() ?? ''
     if (type !== 'module' && !CLASSIC.has(type)) continue
-    found.push({ index, module: type === 'module', start: match.index! + match[0].indexOf('>') + 1, body: match[2]! })
+    const tagStart = match.index!, start = tagStart + match[0].indexOf('>') + 1
+    found.push({ index, module: type === 'module', tagStart, start, body: match[2]! })
   }
   return found
 }
@@ -129,6 +133,6 @@ export function guardVisualHtml(html: string): string {
     const { start, body } = scripts[i]!
     out = out.slice(0, start) + guarded[i] + out.slice(start + body.length)
   }
-  const first = /<script\b/i.exec(out)!.index
+  const first = scripts[0]!.tagStart
   return out.slice(0, first) + RUNTIME + out.slice(first)
 }

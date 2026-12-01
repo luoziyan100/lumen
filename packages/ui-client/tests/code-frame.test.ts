@@ -59,12 +59,13 @@ test('alignInlineScripts: a script numbered from its own start reports the page 
   }
 })
 
-test('alignInlineScripts: scripts with a src, empty scripts and pages without inline scripts stay as they were', () => {
-  const html = '<p>a</p>\n<script src="https://cdn.example/x.js"></script>\n<script></script>\n<script type="module">\nfoo()\n</script>'
+test('alignInlineScripts: scripts with a src, empty scripts, non-JS data scripts and pages without inline scripts stay as they were', () => {
+  const html = '<p>a</p>\n<script src="https://cdn.example/x.js"></script>\n<script></script>\n<script type="application/json" id="data">{"a":1}</script>\n<script type="module">\nfoo()\n</script>'
   const aligned = alignInlineScripts(html)
   assert.ok(aligned.includes('<script src="https://cdn.example/x.js"></script>'))
   assert.ok(aligned.includes('<script></script>'))
-  assert.equal([...aligned.matchAll(SCRIPT)].length, 3)
+  assert.ok(aligned.includes('<script type="application/json" id="data">{"a":1}</script>'))
+  assert.equal([...aligned.matchAll(SCRIPT)].length, 4)
   assert.equal(alignInlineScripts('<p>a</p>\n<script src="https://cdn.example/x.js"></script>'), '<p>a</p>\n<script src="https://cdn.example/x.js"></script>')
   assert.equal(alignInlineScripts('<p>a</p>'), '<p>a</p>')
 })

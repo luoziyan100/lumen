@@ -1,7 +1,7 @@
 /**
  * [INPUT]: MODEL_TEXT.pageError (i18n/locales/model.ts) for the words the model reads
  * [OUTPUT]: PageError (an error the page's own code threw: message, line, column in the page as written), codeFrame(text, line, column) (the lines around it, numbered, the line marked and a caret under the column),
- *           pageErrorText(error, source) (message, place and code frame in one block for a fix request and a failure look), alignInlineScripts(html) (each inline script body led by the blank lines and spaces that put
+ *           pageErrorText(error, source) (message, place and code frame in one block for a fix request and a failure look), alignInlineScripts(html) (each inline executable script body — classic or module, leaving non-JS data scripts untouched — led by the blank lines and spaces that put
  *           its first character where it sat, so an engine that numbers a script's errors from the script's own start reports the page's line and column)
  * [POS]: the one shape in which a sandboxed page's runtime error goes back to the model that wrote the page. Reading widgets (widget/WidgetFrame) and the Visuals view (visual/VisualView) both use it,
  *        so a fix request always names the place in the model's own coordinates and shows the code there: a model finds a line by its text far more reliably than by counting to a number.
@@ -32,12 +32,14 @@ export function pageErrorText(error: PageError, source: string): string {
 }
 
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
+const EXECUTABLE = new Set(['', 'text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript', 'module'])
 
 export function alignInlineScripts(html: string): string {
   let out = '', last = 0
   for (const match of html.matchAll(SCRIPT)) {
     const attrs = match[1] ?? '', body = match[2] ?? ''
-    if (/\bsrc\s*=/i.test(attrs) || !body.trim()) continue
+    const type = /\btype\s*=\s*["']?([^"'\s>]*)/i.exec(attrs)?.[1]?.toLowerCase() ?? ''
+    if (/\bsrc\s*=/i.test(attrs) || !body.trim() || !EXECUTABLE.has(type)) continue
     const start = match.index! + match[0].indexOf('>') + 1
     const before = html.slice(0, start)
     const line = before.split('\n').length, column = start - before.lastIndexOf('\n')

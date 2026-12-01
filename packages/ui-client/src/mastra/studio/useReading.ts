@@ -43,7 +43,7 @@ export function useReading(api: LumenApi, topicId: string | null, picked: string
   // A material missing from the list has no reading yet: asking for it is a 404 per request, and the list's next refresh brings the stamp that fetches it
   const stamp = items.find(item => item.itemId === itemId)?.updatedAt ?? ''
   useEffect(() => {
-    if (!topicId || !itemId || !stamp) { setReading(null); return }
+    if (!topicId || !itemId || !stamp) { setReading(null); etag.current = null; return }
     let active = true
     const previous = etag.current?.item === itemId ? etag.current.etag : null
     void api.readingVersion(topicId, itemId, previous).then(result => {

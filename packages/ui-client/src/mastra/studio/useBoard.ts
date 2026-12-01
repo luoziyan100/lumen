@@ -69,7 +69,7 @@ export function useBoard(api: LumenApi, topicId: string | null, signal: string, 
   }, [api, topicId, signal, tick, live])
 
   useEffect(() => {
-    if (!selected) { setScene(null); return }
+    if (!selected) { setScene(null); etag.current = null; return }
     let active = true, pending = false
     const read = async () => {
       if (pending) return

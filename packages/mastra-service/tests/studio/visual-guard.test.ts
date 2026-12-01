@@ -137,3 +137,12 @@ test('loop guard: a script numbered from its own start reports the original page
     })
   }
 })
+
+test('loop guard: a commented-out <script> never swallows the runtime or breaks parsing', () => {
+  const html = '<!doctype html>\n<!-- <script>not valid js(</script> -->\n<!-- <script> -->\n<div class="lm-shell"></div>\n<script>\nconst tag = "<!-- kept -->"\nlet n = 0\nwhile (n < 3) n++\n({ tag, n })\n</script>'
+  assert.equal(pageScripts(html).length, 1)
+  const { guarded, run } = load(html)
+  const afterComments = guarded.indexOf('<!-- <script> -->') + '<!-- <script> -->'.length
+  assert.ok(guarded.indexOf('globalThis.__lumenLoop') > afterComments, 'runtime must sit after HTML comments, not inside them')
+  assert.equal(JSON.stringify(run<{ tag: string; n: number }>()), JSON.stringify({ tag: '<!-- kept -->', n: 3 }))
+})

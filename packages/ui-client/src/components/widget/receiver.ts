@@ -2,7 +2,7 @@
  * [INPUT]: sanitize.ts 的 CDN_WHITELIST;宿主注入的 CSS 变量块
  * [OUTPUT]: buildReceiverSrcdoc —— receiver HTML(供 emit 成 public/ 同源页;勿再当 srcdoc);
  *           WIDGET_DIAG 走查打点(csp/error/finalize/appended);
- *           finalize 吃 src(CDN + lumenwidget:);同内容幂等且拒绝旧世代异步脚本;
+ *           finalize 吃 src(CDN + lumenwidget:) 与可执行内联脚本，非 JS 数据脚本（如 application/json）留在 DOM 中供脚本按 id 读取;同内容幂等且拒绝旧世代异步脚本;
  *           lumenwidget: 脚本带 crossOrigin=anonymous 加载(scheme 回 ACAO:*),运行期报错才有原文而非 "Script error.";CORS 加载失败就去掉 crossOrigin 重载一次;
  *           WIDGET_PARAMS 参数单向进页:finalize 带的初值在执行脚本前设成只读冻结的 window.lumenParams,之后每条 params 消息替换它并派发 lumen:params(detail=全部当前值)
  * [POS]: widget/ 沙箱壳 —— CSP + 高度同步 + 链接拦截 + Esc 捕获转发(WIDGET_ESCAPE) + __widgetSendMessage(只在用户刚点过或按过键的 SEND_WINDOW_MS 内放行，脚本自发的一律丢弃);
@@ -114,6 +114,9 @@ function finalizeHtml(html,generation,params){
   var ss=tmp.querySelectorAll('script');
   var scripts=[];
   for(var i=0;i<ss.length;i++){
+    var st=(ss[i].getAttribute('type')||'').trim().toLowerCase();
+    var exec=!st||st==='module'||st==='text/javascript'||st==='application/javascript'||st==='text/ecmascript'||st==='application/ecmascript';
+    if(!ss[i].src&&!exec)continue;
     scripts.push({src:ss[i].src||'',text:ss[i].textContent||'',attrs:[]});
     for(var j=0;j<ss[i].attributes.length;j++){
       var a=ss[i].attributes[j];

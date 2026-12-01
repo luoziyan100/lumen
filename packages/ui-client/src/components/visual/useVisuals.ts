@@ -62,7 +62,7 @@ export function useVisuals(api: LumenApi, topicId: string | null, itemId: string
   const stamp = items.find(item => item.itemId === itemId)
   const key = stamp ? `${stamp.version}|${stamp.updatedAt}` : ''
   useEffect(() => {
-    if (!topicId || !itemId || !key) { setVisual(null); return }
+    if (!topicId || !itemId || !key) { setVisual(null); etag.current = null; return }
     let active = true
     const previous = etag.current?.item === itemId ? etag.current.etag : null
     void visualVersion(api, topicId, itemId, previous).then(result => {

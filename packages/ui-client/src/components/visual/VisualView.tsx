@@ -5,8 +5,8 @@
  *           there is one) over the page's sandboxed iframe, which fills the stage; the whole column gives way to the floating sprite by the Reading view's rule (padding on the figure's side, the page never narrower than 360px; a style change only, so the page neither reloads nor loses its state); one quiet failure line with 「请 AI 修正」 when the page throws or never finishes drawing;
  *           in place of the page, one line 「这一版卡住了」 with 回到上一版 (when there is one), 请 AI 修正 and 仍然打开 when the breaker says the version hung.
  *           A diagnostic's text is one shape everywhere it goes (failure line, fix request, look): an error in the page's own script names its place and shows the lines around it, cut from the page as the model wrote it (`source`), with the stack after it;
- *           a loop the guard broke off already names its line and column, so only the code there is added. The first error of a stage stays the failure line and the fix request (a later error, loop or not,
- *           changes neither, as widget/WidgetFrame keeps the first; 2026-11-30) and a stage's diagnostics stop at 30, so a page throwing in every frame fills neither the look's report nor the redraws
+ *           a loop the guard broke off already names its line and column, so only the code there is added. The first error of a stage stays the failure line, the fix request and the 15-second failure look (a later error, loop or not, or a prior console.error,
+ *           changes none of them, as widget/WidgetFrame keeps the first; 2026-11-30), switching version clears stale failure/note even when returning to a hung version, and a stage's diagnostics stop at 30, so a page throwing in every frame fills neither the look's report nor the redraws
  * [POS]: the host side of the stage, the Lumen twin of the stage's host.js: the only judge-keeper and state-keeper of a visual page. It sends the page its document (diagnostics, import map,
  *        theme, kit css) through the receiver, answers hello with saved state, bets, theme, the 依据 switch, the data files and whether to audit; persists page state per visual version in localStorage;
  *        sends a bet to the service and hands the reveal back; lands 原文 through the reading's split reader; follows the app's light/dark. Each version is audited once per app: init asks the
@@ -119,7 +119,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
 
   useEffect(() => {
     const visual = shown.current, diagnostics: string[] = []
-    let looked = false, rendered = false, broke = false, cleared = false, failed = false
+    let looked = false, rendered = false, broke = false, cleared = false, firstError: string | null = null
     const gate: Promise<VisualOpen> = serial(() => openVisual(api, topicId, visual.itemId, { version: visual.version, force }))
       .catch(() => ({ run: true, hung: false, first: false }))
     void gate.then(open => {
@@ -142,8 +142,8 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
       stall = window.setTimeout(() => {
         if (rendered) return
         if (document.hidden) { document.addEventListener('visibilitychange', arm, { once: true }); return }
-        const reason = diagnostics[0] ?? 'stage.rendered() was never called'
-        if (!failed) { failed = true; onFailed(reason) }
+        const reason = firstError ?? diagnostics[0] ?? 'stage.rendered() was never called'
+        if (firstError === null) { firstError = reason; onFailed(reason) }
         void look({ failed: true, errors: [reason], warnings: [] })
       }, RENDER_MS)
     }
@@ -152,7 +152,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
     function broken(reason: string) {
       if (broke) return
       broke = rendered = looked = true
-      if (!failed) { failed = true; onFailed(reason) }
+      if (firstError === null) { firstError = reason; onFailed(reason) }
       void send({ failed: true, errors: [reason], warnings: [] })
     }
     async function look(report: Record<string, unknown>) {
@@ -184,7 +184,7 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
         // The first error of a stage is the one the person and the model read; later ones (a cascade, a throw in every frame) only fill the log, up to its cap
         if (data.kind !== 'request' && diagnostics.length < MAX_DIAGNOSTICS) diagnostics.push(text)
         if (data.kind === 'error' && data.source === 'loop') broken(text)
-        else if (data.kind === 'error' && !failed) { failed = true; onFailed(text) }
+        else if (data.kind === 'error' && firstError === null) { firstError = text; onFailed(text) }
       } else if (type === 'lumen:rendered') {
         rendered = true
         clear()
@@ -222,6 +222,7 @@ export function VisualView({ api, topicId, state, sprite, onOpenSource, onSay }:
   const [hung, setHung] = useState<string | null>(null), [forced, setForced] = useState<string | null>(null)
   const key = visual ? `${visual.id}:${visual.version}` : ''
   const onHung = useRef((which: string) => setHung(which)).current
+  useEffect(() => { setFailure(null); setNote('') }, [key])
   const [view, setView] = useState<HTMLDivElement | null>(null)
   const pad = useSpriteRoom(view, sprite)
   if (!visual) return <div className="studio-later" role="img" aria-label={S.empty}><DeskObject slot="visual" className="studio-later-object" /></div>
