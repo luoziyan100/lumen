@@ -13,7 +13,7 @@ i18n/
     ├── index.ts    # LOCALES: id, BCP 47 tag, native name, loader; DEFAULT_LOCALE = 'en'
     ├── en.ts       # en and `type Messages = typeof en`
     ├── zh.ts       # zh: Messages (the compiler rejects missing or extra keys)
-    └── model.ts    # MODEL_TEXT: text the UI sends to the model (incl. the reading request and question formats, READING_PLACE, and the Visuals view's visualMake request, visualFix repair request and visualHung reason); stays Chinese and is not switched
+    └── model.ts    # MODEL_TEXT: text the UI sends to the model (incl. the reading request and question formats, READING_PLACE, and the Visuals view's visualMake request, visualFix repair request and visualHung reason, and pageError: a sandboxed page's runtime error as message, 「位置：第 N 行第 M 列」 and the code frame, the one shape widgets and visuals both send back); stays Chinese and is not switched
 ```
 
 ## Rules
