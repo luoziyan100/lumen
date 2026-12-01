@@ -1,9 +1,11 @@
 /**
  * [INPUT]: frame.ts (receiver url, page document, theme css), the visual routes of mastra/data/visuals.ts (bets and looks), useVisuals' state, Kumo Button and Switch, the studio's DeskObject (the lamp) and useSpriteRoom (mastra/studio/sprite-room.ts, the sprite's figure box from StudioApp),
- *          the shell's visualSnapshot (shell/desktop.ts → electron/visual.ts), i18n `studio.visual` and MODEL_TEXT (visualFix, visualHung); the page talks through the kit's lumen:* messages (public/visual-kit/stage.js)
+ *          the shell's visualSnapshot (shell/desktop.ts → electron/visual.ts), i18n `studio.visual` and MODEL_TEXT (visualFix, visualHung), components/codeFrame.ts (pageErrorText, codeFrame); the page talks through the kit's lumen:* messages (public/visual-kit/stage.js)
  * [OUTPUT]: VisualView: the centre's Visuals view. No visual for the shown paper → the lamp alone (role=img, the name for screen readers only). Otherwise a slim bar (依据 switch, 回到上一版 when
  *           there is one) over the page's sandboxed iframe, which fills the stage; the whole column gives way to the floating sprite by the Reading view's rule (padding on the figure's side, the page never narrower than 360px; a style change only, so the page neither reloads nor loses its state); one quiet failure line with 「请 AI 修正」 when the page throws or never finishes drawing;
- *           in place of the page, one line 「这一版卡住了」 with 回到上一版 (when there is one), 请 AI 修正 and 仍然打开 when the breaker says the version hung
+ *           in place of the page, one line 「这一版卡住了」 with 回到上一版 (when there is one), 请 AI 修正 and 仍然打开 when the breaker says the version hung.
+ *           A diagnostic's text is one shape everywhere it goes (failure line, fix request, look): an error in the page's own script names its place and shows the lines around it, cut from the page as the model wrote it (`source`), with the stack after it;
+ *           a loop the guard broke off already names its line and column, so only the code there is added
  * [POS]: the host side of the stage, the Lumen twin of the stage's host.js: the only judge-keeper and state-keeper of a visual page. It sends the page its document (diagnostics, import map,
  *        theme, kit css) through the receiver, answers hello with saved state, bets, theme, the 依据 switch, the data files and whether to audit; persists page state per visual version in localStorage;
  *        sends a bet to the service and hands the reveal back; lands 原文 through the reading's split reader; follows the app's light/dark. Each version is audited once per app: init asks the
@@ -35,12 +37,24 @@ import { openVisual, placeBet, postVisualLook, visualOpened, type Visual, type V
 import { DeskObject } from '../../mastra/studio/objects/DeskObject'
 import type { SpriteBox } from '../../mastra/studio/Sprite'
 import { useSpriteRoom } from '../../mastra/studio/sprite-room.ts'
+import { codeFrame, pageErrorText } from '../codeFrame.ts'
 import { pageDocument, receiverUrl, visualOrigin, visualThemeCss, type VisualTheme } from './frame.ts'
 import type { VisualsState } from './useVisuals.ts'
 import './visual.css'
 
 const BASIS_KEY = 'lumen.visual.basis'
 const RENDER_MS = 15_000, SETTLE_MS = 900
+const LOOP_PLACE = /第 (\d+) 行第 (\d+) 列/
+
+/** One diagnostic as the model reads it back (failure line, fix request, look): the page's own error gets its place and the lines around it in the page as the model wrote it, then the stack (400); a loop the guard broke off already names its line and column, so only the code there is added; any other diagnostic reads as before */
+function diagnosticText(data: Record<string, unknown>, page: string): string {
+  const kind = String(data.kind), message = String(data.message ?? ''), source = String(data.source ?? ''), stack = String(data.stack ?? '')
+  const line = Number(data.line) || 0, column = Number(data.column) || 0
+  if (kind === 'error' && data.own === true && line > 0) return pageErrorText({ message, line, column }, page) + (stack ? `\n${stack.slice(0, 400)}` : '')
+  const loop = kind === 'error' && source === 'loop' ? LOOP_PLACE.exec(message) : null
+  if (loop) return `${message}\n${codeFrame(page, Number(loop[1]), Number(loop[2]))}`
+  return `${kind}: ${message}${source ? ` (${source})` : ''}${stack ? ` ${stack}` : ''}`.slice(0, 400)
+}
 
 const stateKey = (visual: Visual) => `lumen.visual.state:${visual.id}:${visual.version}`
 const auditKey = (visual: Visual) => `lumen.visual.audited:${visual.id}:${visual.version}`
@@ -163,10 +177,10 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
       else if (type === 'lumen:state') saveState(visual, data.state)
       else if (type === 'lumen:goto') jump.current(visual.itemId, typeof data.page === 'number' ? data.page : undefined)
       else if (type === 'lumen:diag') {
-        const line = `${String(data.kind)}: ${String(data.message ?? '')}${data.source ? ` (${String(data.source)})` : ''}`
-        if (data.kind !== 'request') diagnostics.push(line.slice(0, 400))
-        if (data.kind === 'error' && data.source === 'loop') broken(line.slice(0, 400))
-        else if (data.kind === 'error') onFailed(line.slice(0, 400))
+        const text = diagnosticText(data, visual.source ?? '')
+        if (data.kind !== 'request') diagnostics.push(text)
+        if (data.kind === 'error' && data.source === 'loop') broken(text)
+        else if (data.kind === 'error') onFailed(text)
       } else if (type === 'lumen:rendered') {
         rendered = true
         clear()

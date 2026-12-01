@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Hono, zod, the studio's topic and visual stores, visuals.ts's limits
- * [OUTPUT]: visualRoutes: GET /topics/:topicId/visuals (which materials have a visual), GET …/visuals/:itemId (the shown version with the user's bets on it, its html loop-guarded by visual-guard.ts while the store keeps the model's original, ETag-tagged with the guard's version, never the sealed answers),
+ * [OUTPUT]: visualRoutes: GET /topics/:topicId/visuals (which materials have a visual), GET …/visuals/:itemId (the shown version with the user's bets on it: `html` loop-guarded by visual-guard.ts for the frame to run, `source` the page as the model wrote it for the desktop to cut a runtime error's code frame from, ETag-tagged with ROUTE_VERSION and the guard's version so an older cached answer is fetched again, never the sealed answers),
  *           POST …/bets (one guess → the verdict and the reveal, recorded once per version and question), POST …/rollback (flip to the other kept version), POST …/look (the app's look at the shown version: PNG and self-check report),
  *           POST …/open (the breaker, before the app runs the shown version: { run, hung, first }; force runs a hung version anyway) and POST …/opened (the page answered, the opening mark goes)
  * [POS]: the user's side of the visual view, mounted by routes.ts under the same auth and error handler. There is no write route: versions come only from visual_write.
@@ -17,6 +17,8 @@ import { VISUAL_LIMITS } from './visuals.ts'
 
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
 const item = z.string().min(1).max(128)
+/** Raised whenever the GET's answer changes shape (2026-11-30: `source` added): part of the ETag, so a desktop holding an older answer asks again */
+const ROUTE_VERSION = 1
 const guess = z.union([z.string().min(1).max(200), z.number().finite(), z.object({ x: z.array(z.number().finite()).max(VISUAL_LIMITS.curvePoints), y: z.array(z.number().finite()).max(VISUAL_LIMITS.curvePoints) }).strict()])
 const bet = z.object({ version: z.number().int().min(1), questionId: z.string().min(1).max(40), question: z.string().max(400), kind: z.enum(['choice', 'value', 'curve']), guess }).strict()
 const look = z.object({
@@ -46,11 +48,11 @@ export function visualRoutes(studio: Studio) {
     topics.get(topicId)
     const visual = visuals.view(topicId, itemId)
     if (!visual) throw new StudioError('这份材料在这个主题里还没有可视化', 404, 'visual.not_found', { itemId })
-    const etag = `"${createHash('sha1').update(`${GUARD_VERSION}|${visual.id}|${visual.version}|${visual.updatedAt}|${Object.keys(visual.bets).sort().join(',')}`).digest('hex')}"`
+    const etag = `"${createHash('sha1').update(`${ROUTE_VERSION}|${GUARD_VERSION}|${visual.id}|${visual.version}|${visual.updatedAt}|${Object.keys(visual.bets).sort().join(',')}`).digest('hex')}"`
     c.header('ETag', etag)
     c.header('Cache-Control', 'no-cache')
     if (c.req.header('If-None-Match') === etag) return c.body(null, 304)
-    return c.json({ ...visual, html: guardVisualHtml(visual.html) })
+    return c.json({ ...visual, html: guardVisualHtml(visual.html), source: visual.html })
   })
   app.post('/topics/:topicId/visuals/:itemId/bets', async c => {
     const { topicId, itemId } = params(c)

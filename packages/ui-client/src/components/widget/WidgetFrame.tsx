@@ -1,9 +1,12 @@
 /**
- * [INPUT]: receiver/sanitize;origin.ts 的 receiverUrl(壳里每次挂载一个一次性 lumenwidget 主机);宿主 onSendMessage/onEscape;collectThemeVars/hostChromeIsDark;MODEL_TEXT.widgetSend(回发的消息带小实验标记)
+ * [INPUT]: receiver/sanitize;origin.ts 的 receiverUrl 与 WIDGET_SCHEME/WIDGET_SCRIPT_HOST(壳里每次挂载一个一次性 lumenwidget 主机);components/codeFrame.ts 的 alignInlineScripts(内联脚本前补空行,报的行列才是模型写的页面的行列)与 pageErrorText(消息、位置与代码片段);
+ *          宿主 onSendMessage/onEscape;collectThemeVars/hostChromeIsDark;MODEL_TEXT.widgetSend(回发的消息带小实验标记)
  * [OUTPUT]: WidgetFrame —— 沙箱 iframe + 高度同步(策略见 height.ts);
  *           WIDGET_DIAG 常挂 data-widget-diag,可见条默认隐藏(localStorage lumen:widgetDiag=1 打开);
- *           finalize 前 hoistInlineScripts(内联→lumenwidget: src);同代同内容只推送一次;
- *           params(宿主已校验的参数值)随 finalize 送入、变化时另发 WIDGET_PARAMS,单向不回读;onRuntimeError:finalize 后 RUNTIME_ERROR_MS 内的首个 error 诊断
+ *           finalize:sanitize → alignInlineScripts → hoistInlineScripts(内联→lumenwidget: src),无壳时退回对齐后的 HTML;同代同内容只推送一次;
+ *           params(宿主已校验的参数值)随 finalize 送入、变化时另发 WIDGET_PARAMS,单向不回读;
+ *           onRuntimeError:每次 finalize 之后的第一个 error 诊断,只报一次、不分早晚(点击或拖动后才出的错也报),换代重新计——
+ *           来源是 lumenwidget://localhost/ 的登记脚本或接收页自身地址且行号 > 0 的,交 pageErrorText(位置 + 代码片段,截自对齐前、清理后的 HTML);CDN 库内部、Script error.、Promise 拒绝只交消息
  * [POS]: widget/ 渲染核心;被 AssistantContent 与 HtmlViewer 消费;
  *       暗壳内容岛浅档 + color-scheme:light,防 WKWebView 洗灰;
  *       fillHeight(阅读器)经 THEME.fillHeight 开岛内滚动,对话跟高仍 overflow:hidden;
@@ -33,20 +36,22 @@ import { collectThemeVars, hostChromeIsDark } from './themeVars'
 import { sanitizeForIframe, sanitizeForStreaming, truncateOpenScript } from './sanitize'
 import { hoistInlineScripts, putWidgetScript } from './hoistScripts'
 import { nextWidgetHeight } from './height'
-import { receiverUrl } from './origin.ts'
+import { WIDGET_SCRIPT_HOST, WIDGET_SCHEME, receiverUrl } from './origin.ts'
+import { alignInlineScripts, pageErrorText } from '../codeFrame.ts'
 
 const heightCache = new Map<string, number>()
 const UPDATE_DEBOUNCE_MS = 120
 const MIN_H = 48
-/** A runtime error this soon after the receiver finalized counts as the widget failing to start */
-export const RUNTIME_ERROR_MS = 3000
 const MAX_H = 2400
+const OWN_SCRIPT = `${WIDGET_SCHEME}://${WIDGET_SCRIPT_HOST}/`
 
 type ContentPushState = {
   iframe: HTMLIFrameElement | null
   key: string
   token: number
   nextToken: number
+  /** The finalized html as the model's own coordinates refer to it: sanitized, before the script bodies were padded */
+  source: string
 }
 
 /** 走查仪表可见性:产品默认隐藏,验收时 localStorage.setItem('lumen:widgetDiag','1') 打开 */
@@ -87,7 +92,7 @@ export function WidgetFrame({
   light?: boolean
   /** Current values of the widget's declared params, already checked by the host: sent with finalize and again on every change, never read back */
   params?: Record<string, number | boolean | string>
-  /** The page threw within RUNTIME_ERROR_MS of finalize: the error text, once per finalize */
+  /** The page's first runtime error after a finalize: its message, with the place and the code around it when the error is in the page's own code; once per finalize */
   onRuntimeError?: (message: string) => void
 }) {
   const W = useT().widget
@@ -95,7 +100,9 @@ export function WidgetFrame({
   const readyRef = useRef(false)
   const firstResizeRef = useRef(true)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const contentPushRef = useRef<ContentPushState>({ iframe: null, key: '', token: 0, nextToken: 0 })
+  const contentPushRef = useRef<ContentPushState>({ iframe: null, key: '', token: 0, nextToken: 0, source: '' })
+  const receiverRef = useRef('')
+  const reportedRef = useRef(true)
   const onSendRef = useRef(onSendMessage)
   onSendRef.current = onSendMessage
   const onEscapeRef = useRef(onEscape)
@@ -104,7 +111,6 @@ export function WidgetFrame({
   paramsRef.current = params
   const onErrorRef = useRef(onRuntimeError)
   onErrorRef.current = onRuntimeError
-  const finalizedAtRef = useRef<number | null>(null)
 
   const initial = heightCache.get(cacheKey(widgetCode)) ?? (fillHeight ? undefined : 120)
   const [height, setHeight] = useState<number | undefined>(initial)
@@ -127,7 +133,9 @@ export function WidgetFrame({
     state.iframe = iframe
     state.key = ''
     state.token = ++state.nextToken
-    iframe.src = receiverUrl()
+    state.source = ''
+    receiverRef.current = receiverUrl()
+    iframe.src = receiverRef.current
   }, [])
 
   function sendContent(iframe: HTMLIFrameElement, code: string, streaming: boolean): void {
@@ -185,15 +193,15 @@ export function WidgetFrame({
           break
         case WIDGET_DIAG: {
           const kind = String(e.data.kind ?? '')
-          if (kind === 'finalize') finalizedAtRef.current = Date.now()
-          if (kind === 'error' && finalizedAtRef.current !== null && Date.now() - finalizedAtRef.current <= RUNTIME_ERROR_MS) {
-            finalizedAtRef.current = null
-            onErrorRef.current?.(String(e.data.message ?? ''))
+          if (kind === 'finalize') reportedRef.current = false
+          if (kind === 'error' && !reportedRef.current) {
+            reportedRef.current = true
+            onErrorRef.current?.(runtimeErrorText(e.data, receiverRef.current, contentPushRef.current.source))
           }
           const line = kind === 'csp'
             ? `csp ${String(e.data.directive ?? '')} ${String(e.data.blocked ?? '')}`
             : kind === 'error'
-              ? `err ${String(e.data.message ?? '')}`
+              ? `err ${String(e.data.message ?? '')} @${String(e.data.src ?? '')}:${String(e.data.line ?? '')}:${String(e.data.column ?? '')}`
               : kind === 'finalize'
                 ? `fin found=${String(e.data.found ?? '')} cdn=${String(e.data.cdn ?? '')} inline=${String(e.data.inline ?? '')}`
                 : kind === 'appended'
@@ -334,12 +342,24 @@ async function pushContentAsync(
     return
   }
   const cleaned = sanitizeForIframe(widgetCode)
-  let html = cleaned
+  const aligned = alignInlineScripts(cleaned)
+  let html = aligned
   try {
-    html = await hoistInlineScripts(cleaned, putWidgetScript)
+    html = await hoistInlineScripts(aligned, putWidgetScript)
   } catch {
-    html = cleaned
+    html = aligned
   }
   if (iframe.contentWindow !== win || stateRef.current.token !== token) return
+  stateRef.current.source = cleaned
   win.postMessage({ type: WIDGET_FINALIZE, html, generation: token, params: paramsRef.current }, '*')
+}
+
+/** One error of the page as the host hands it on: the page's own code gets its place and the lines around it in the model's coordinates; anything else (a CDN library, "Script error.", a rejected promise) gets its message alone.
+ *  Own code: a registered script (the shell hoists inline scripts to lumenwidget://localhost/), the receiver page itself, or no source at all: in a browser without the shell the receiver inserts the padded inline script itself and Chromium gives it no filename (a cross-origin script has none either, but says "Script error." on line 0) */
+function runtimeErrorText(data: Record<string, unknown>, receiver: string, source: string): string {
+  const message = String(data.message ?? ''), src = String(data.src ?? '')
+  const line = Number(data.line) || 0, column = Number(data.column) || 0
+  const own = src === '' || src === receiver || src.startsWith(OWN_SCRIPT)
+  if (line > 0 && own) return pageErrorText({ message, line, column }, source)
+  return message
 }

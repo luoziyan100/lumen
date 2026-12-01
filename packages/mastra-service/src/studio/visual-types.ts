@@ -1,7 +1,7 @@
 /**
  * [INPUT]: none
  * [OUTPUT]: the visual's shared shapes: VisualProvenance (which run_code run wrote a data file, checked by the service), VisualFile, VisualQuestion, VisualAnswerKind,
- *           VisualGuess, VisualReveal (what a bet gets back), VisualBet, Visual (one paper's visual as the desktop reads it: never the sealed answers), VisualSummary, VisualLook,
+ *           VisualGuess, VisualReveal (what a bet gets back), VisualBet, Visual (one paper's visual as the desktop reads it: never the sealed answers; `html` to run, `source` to read a runtime error's place from), VisualSummary, VisualLook,
  *           VisualOpen (the breaker's answer before the app runs a version: run it, or not because it hung last time, and whether this open is the one that found the hang)
  * [POS]: the visual half of studio/types.ts, kept apart so the visual work adds files instead of editing the shared one. Service and desktop both import it.
  *        The sealed answers have no type here on purpose: they live only inside visuals.ts and leave the service one at a time, after a bet
@@ -58,7 +58,10 @@ export interface Visual {
   version: number
   previous: number | null
   title: string
+  /** The page as it runs: the GET's loop-guarded copy, written into the frame */
   html: string
+  /** The page as the model wrote it (the store's copy): a runtime error's line and column are its coordinates, so the desktop cuts the code frame from here and never from `html`, whose loops carry the guard's calls and whose scripts start with padding. Absent from an older service's answer */
+  source?: string
   files: Record<string, VisualFile>
   questions: VisualQuestion[]
   bets: Record<string, VisualBet>

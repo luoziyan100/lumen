@@ -4,7 +4,7 @@
  * [OUTPUT]: evidence for the visual (2026-11-29): the guide stays under 10KB and its example passes the static check; run_code writes the data, visual_write stores a page with data files whose
  *           provenance names that run; the three tools are read/edit/read and the main agent's only; every static refusal answers once with its rule and the next step and leaves the visual tables
  *           unchanged; the answer is sealed (neither the tool result nor GET carries it) until a bet, which judges, records one row and returns the same verdict to a second bet; rollback flips between
- *           the two kept versions and a new write keeps only itself and the version shown before it; the store keeps the page as written while GET serves the loop-guarded copy; the app's look reaches visual_look and its PNG rides the next provider request once;
+ *           the two kept versions and a new write keeps only itself and the version shown before it; the store keeps the page as written while GET serves the loop-guarded copy and, beside it since 2026-11-30, `source` (the page as written, for a runtime error's code frame), its ETag over ROUTE_VERSION so an answer cached before `source` existed is fetched again (304 with the current tag, 200 with the tag a client would have held before); the app's look reaches visual_look and its PNG rides the next provider request once;
  *           with vision off the same look queues nothing, no request carries the PNG and the note says the report is all there is;
  *           the breaker: an open the app never answered turns hung at the next open, is reported once, stays hung until forced, reaches visual_look, and leaves a new version alone;
  *           the visual routes refuse without the token; everything cascades with the material and the topic
@@ -16,11 +16,12 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { SPECIALIST_ROLES } from '../../src/agents/roles.ts'
 import { toolCategory } from '../../src/permissions.ts'
 import { createHttpService } from '../../src/server.ts'
 import { checkVisualHtml } from '../../src/studio/visual-check.ts'
-import { guardVisualHtml } from '../../src/studio/visual-guard.ts'
+import { guardVisualHtml, GUARD_VERSION } from '../../src/studio/visual-guard.ts'
 import { VISUAL_GUIDE, VISUAL_GUIDE_EXAMPLE } from '../../src/studio/visual-guide.ts'
 import { fixtureProvider, textReply, toolReply, type ProviderRequest } from '../provider-fixture.ts'
 import { ensureTopic } from '../topic-fixture.ts'
@@ -145,6 +146,11 @@ test('visual tools: write with provenance, refusals, sealing and bets, rollback,
     assert.equal(env.db.prepare('SELECT html FROM visual_versions WHERE version = 1').get()!.html, page, 'the store keeps the page as the model wrote it')
     assert.equal(shown.html, guardVisualHtml(page), 'GET serves the loop-guarded copy')
     assert.ok(shown.html.includes('globalThis.__lumenLoop'))
+    assert.equal(shown.source, page, 'GET also serves the page as the model wrote it, for a runtime error\'s code frame')
+    const etag = (await env.http(`/topics/p/visuals/${pdf}`)).headers.get('ETag')!
+    assert.equal((await env.http(`/topics/p/visuals/${pdf}`, { headers: { 'If-None-Match': etag } })).status, 304)
+    const older = `"${createHash('sha1').update(`${GUARD_VERSION}|${shown.id}|${shown.version}|${shown.updatedAt}|${Object.keys(shown.bets).sort().join(',')}`).digest('hex')}"`
+    assert.equal((await env.http(`/topics/p/visuals/${pdf}`, { headers: { 'If-None-Match': older } })).status, 200, 'an answer cached before `source` was added is fetched again')
     assert.deepEqual((await (await env.http('/topics/p/visuals')).json()).items.map((item: { itemId: string }) => item.itemId), [pdf])
 
     const bet = (guess: unknown, version = 1) => env.http(`/topics/p/visuals/${pdf}/bets`, { method: 'POST', body: JSON.stringify({ version, questionId: 'half', question: '第几步剩一半？', kind: 'value', guess }) })

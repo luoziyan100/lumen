@@ -1,6 +1,7 @@
 /**
  * [INPUT]: the page html a visual stores; the light/dark choice; whether the window is served over http (dev server, browser) or by the desktop shell's own scheme
- * [OUTPUT]: VISUAL_SCHEME, VISUAL_HOST (v + 16 lowercase hex), VENDOR (served url → node_modules file), VENDOR_DIRS, D3_SHELL (the ESM wrapper the build writes), IMPORT_MAP, visualHost(), visualOrigin() (a fresh host on every call in the shell), receiverUrl(), visualThemeCss(), pageDocument()
+ * [OUTPUT]: VISUAL_SCHEME, VISUAL_HOST (v + 16 lowercase hex), VENDOR (served url → node_modules file), VENDOR_DIRS, D3_SHELL (the ESM wrapper the build writes), IMPORT_MAP, visualHost(), visualOrigin() (a fresh host on every call in the shell), receiverUrl(), visualThemeCss(), pageDocument(),
+ *           DIAG (the page's error diagnostics: an error carries its message alone, `line` and `column` as the guard's padding made them the page's own, `own` (the script is the page's own inline one, not a vendor file), and its `stack` apart)
  * [POS]: the one description of what a visual page runs on. The shell's scheme handler (electron/visual.ts), the vite plugin and the host component all read it, so the
  *        import map, the vendored libraries and the head the page gets cannot drift apart. The page is an opaque-origin document: everything it
  *        loads comes from the visual origin (lumenvisual://v<16 hex> when the window is not served over http, i.e. the packaged shell; the dev server otherwise) and nothing else.
@@ -75,7 +76,7 @@ export function visualThemeCss(theme: VisualTheme): string {
 }
 
 const DIAG = `(function(){var p=function(o){try{parent.postMessage(Object.assign({type:'lumen:diag'},o),'*')}catch(e){}};
-addEventListener('error',function(e){p({kind:'error',message:String(e.message||e.type)+(e.error&&e.error.stack?' '+String(e.error.stack).slice(0,600):''),source:String(e.filename||(e.target&&e.target.src)||'')+(e.lineno?':'+e.lineno+':'+e.colno:'')})},true);
+addEventListener('error',function(e){p({kind:'error',message:String(e.message||e.type),source:String(e.filename||(e.target&&e.target.src)||'')+(e.lineno?':'+e.lineno+':'+e.colno:''),line:e.lineno||0,column:e.colno||0,own:e.filename===location.href,stack:e.error&&e.error.stack?String(e.error.stack).slice(0,600):''})},true);
 addEventListener('unhandledrejection',function(e){p({kind:'error',message:String(e.reason&&e.reason.message||e.reason)})});
 addEventListener('securitypolicyviolation',function(e){p({kind:'csp',message:e.violatedDirective,source:String(e.blockedURI||'')})});
 var ce=console.error;console.error=function(){p({kind:'console',message:Array.prototype.map.call(arguments,String).join(' ')});return ce.apply(console,arguments)};

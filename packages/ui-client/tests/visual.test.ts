@@ -10,6 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { MastraDBMessage } from '@mastra/client-js'
 import { MODEL_TEXT } from '../src/i18n/locales/model.ts'
+import { pageErrorText } from '../src/components/codeFrame.ts'
 import { userWords } from '../../mastra-service/src/studio/reading-question.ts'
 import { latestVisualWrite, visualSignal } from '../src/components/visual/useVisuals.ts'
 import { en } from '../src/i18n/locales/en.ts'
@@ -22,6 +23,7 @@ const tool = (id: string, toolName: string, args: unknown, result?: unknown) => 
 test('the visual messages are the program\'s words, never the person\'s', () => {
   assert.equal(userWords(MODEL_TEXT.visualMake('圆上的点（第二版）', 'item-1')), '')
   assert.equal(userWords(MODEL_TEXT.visualFix('圆上的点', 2, 'TypeError: x is undefined\n  at page', 'item-1')), '')
+  assert.equal(userWords(MODEL_TEXT.visualFix('圆上的点', 2, pageErrorText({ message: 'Error: broken-on-purpose', line: 31, column: 9 }, '<p>a</p>\n<p>b</p>'), 'item-1')), '')
   assert.match(MODEL_TEXT.visualFix('t', 1, 'e'.repeat(2000), 'i'), /^可视化页面运行出错：《t》第 1 版\n\ne{1600}\n\n/)
 })
 

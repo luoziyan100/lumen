@@ -32,6 +32,7 @@ import { LumenApi, type WidgetParam } from '../src/mastra/data/client.ts'
 import { messageRole, messageText } from '../src/mastra/data/feed.ts'
 import type { MastraDBMessage } from '@mastra/client-js'
 import { zh, MODEL_TEXT } from './helpers/zh.ts'
+import { pageErrorText } from '../src/components/codeFrame.ts'
 const S = zh.studio
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/', pretendToBeVisual: true })
@@ -264,6 +265,7 @@ test('program-written messages are not the person\'s words: write request, widge
     MODEL_TEXT.widgetSend('  参数 3\n第二行 '),
     MODEL_TEXT.mermaidFix('graph TD\nA-->B', 'Parse error on line 2'),
     MODEL_TEXT.widgetFix('Free energy', '2. 机制', '增益', 'ReferenceError: gain is not defined', 'item-1', 'p0123456789'),
+    MODEL_TEXT.widgetFix('Free energy', '2. 机制', '增益', pageErrorText({ message: 'ReferenceError: gain is not defined', line: 7, column: 3 }, '<p>a</p>\n<p>b</p>\n<p>c</p>\n<p>d</p>\n<p>e</p>\n<p>f</p>\n  gain++'), 'item-1', 'p0123456789'),
   ]) {
     assert.equal(userWords(text), '', `程序代写的不算用户的话：${text}`)
     assert.equal(parseAsk(text), null, `程序代写的也不是提问：${text}`)
