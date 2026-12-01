@@ -3,7 +3,8 @@
  * [OUTPUT]: evidence for the loop guard (2026-11-30): each of for, while, do…while, for…of and for…in is broken off about one second into a synchronous stretch, the lumen:diag reason and the thrown
  *           error name the line and column of the original page and the enclosing function; a million-step loop runs through; nested loops, break, continue, return and labels give the same result
  *           guarded and unguarded; loops in async functions, generators and arrows are guarded; an async loop that awaits for three seconds and one whose timer comes every two seconds (a throttled
- *           background window) are never broken off; the original page is left as written; a script acorn cannot parse throws with its page line and the static check refuses it as rule parse
+ *           background window) are never broken off; the original page is left as written; a script acorn cannot parse throws with its page line and the static check refuses it as rule parse;
+ *           an error thrown by a guarded script, numbered from that script's own start (as Chromium numbers a document.write'd script), names the original page line and column, for classic and module scripts
  * [POS]: the loop guard's unit proof; the browser and app proof (a frozen page, the host still answering) is ui-assert-visuals.mts and the frozen fixtures beside it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -119,4 +120,20 @@ test('loop guard: the original page is untouched, and a script acorn cannot pars
   assert.throws(() => guardVisualHtml(module), (error: unknown) => error instanceof VisualParseError && error.line === 5 && error.script === 1)
   assert.throws(() => checkVisualHtml(module, { visible: {}, sealedPaths: [], answers: {} }),
     (error: unknown) => error instanceof StudioError && error.params?.rule === 'parse' && /第 5 行/.test(error.message))
+})
+
+test('loop guard: a script numbered from its own start reports the original page line and column', () => {
+  const html = `<!doctype html>\n<html><head><title>t</title></head>\n<body>\n<div class="lm-shell"></div>\n  <script>var a = 1\nfunction f() {\n  for (let i = 0; i < 1; i++) a++\n    throw new Error('classic')\n}</script>\n<p>gap</p>\n\n<script type="module">\nconst b = 2\n  if (b) throw new Error('module')\n</script>`
+  const guarded = guardVisualHtml(html)
+  for (const [index, needle, call] of [[0, "new Error('classic')", 'f()'], [1, "new Error('module')", '']] as const) {
+    const before = html.slice(0, html.indexOf(needle))
+    const want = `:${before.split('\n').length}:${before.length - before.lastIndexOf('\n')}`
+    const body = pageScripts(guarded)[index + 1]!.body
+    const context = vm.createContext({ __lumenLoop: () => {} })
+    assert.throws(() => vm.runInContext(body + (call ? `\n;${call}` : ''), context, { filename: 'page' }), (error: Error) => {
+      const at = /page(:\d+:\d+)/.exec(error.stack!)![1]
+      assert.equal(at, want, `${needle}: ${error.stack}`)
+      return true
+    })
+  }
 })

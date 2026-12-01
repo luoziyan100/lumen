@@ -5,12 +5,14 @@
  *           VisualParseError (a script acorn cannot parse, with its line and column in the page), parseScript (one page script's acorn tree), walk (a pre-order walk that carries a context down),
  *           position (an offset of the page as its line and column)
  * [POS]: the loop guard of the Visuals view. The store keeps the model's page untouched; visual-routes.ts serves the guarded copy, visual-check.ts refuses a page this file cannot parse.
- *        A sandboxed page shares the host's main thread, so a loop that never ends would freeze the whole app. Each loop body starts with __lumenLoop("where"):
+ *        A page runs in its own renderer (the Electron shell gives each document its own host), so a loop that never ends hangs that page, not the app, yet the page never draws and the person sees only the 15-second failure; the guard names the line instead. Each loop body starts with __lumenLoop("where"):
  *        the first call in a synchronous stretch arms a clock and queues a microtask that disarms it; a later call that finds the clock armed for more than LOOP_LIMIT_MS
  *        posts lumen:diag (the reason with the original line, column and function, because WebKit reports a sandboxed page's own errors as "Script error.") and throws.
  *        Any await or yield runs the microtask, so an async loop that waits never trips it, and no timer is involved, so a throttled background window cannot trip it either.
  *        Out of reach: one long synchronous call (deep recursion with no loop, a huge sort; JavaScriptCore caps regex backtracking itself), loops inside the kit or vendor code, and a loop that only awaits settled promises.
  *        Only the page's inline classic and module scripts are guarded; positions are computed on the original page so a report points at what the model wrote.
+ *        Each guarded script also starts with blank lines and spaces up to where it sat in the original page: the receiver writes the page with document.write, and Chromium
+ *        then numbers a script's errors from that script's own first line (measured 2026-11-30, a page line 44 reported as 30), so the padding makes the line and column it reports the page's own.
  *        parseScript, walk and position are shared with visual-check.ts's color scan, so both read the same syntax tree and name the same page line
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -19,7 +21,7 @@ import { parse, type Node } from 'acorn'
 export const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
 export const CLASSIC = new Set(['', 'text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript'])
 export const LOOP_LIMIT_MS = 1000
-export const GUARD_VERSION = 1
+export const GUARD_VERSION = 2
 
 const LOOPS = new Set(['ForStatement', 'WhileStatement', 'DoWhileStatement', 'ForOfStatement', 'ForInStatement'])
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
@@ -114,7 +116,8 @@ function guardScript(html: string, script: PageScript): string {
   inserts.sort((a, b) => b.at - a.at)
   let code = script.body
   for (const { at, text } of inserts) code = code.slice(0, at) + text + code.slice(at)
-  return code
+  const at = position(html, script.start)
+  return '\n'.repeat(at.line - 1) + ' '.repeat(at.column - 1) + code
 }
 
 export function guardVisualHtml(html: string): string {

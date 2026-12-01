@@ -6,7 +6,7 @@
  *           selecting text inside one prose paragraph opens AskWindow under the selection; the quote is cut from the shown text by `shownOffset` (a KaTeX formula counts as its `$…$` source and is taken whole), never from the DOM's text. An answer shows in one place only: with the conversation open (chatShown) the window is
  *           the quote and the input, closes once the question is sent and a footprint asks the host to reveal its question there (onReveal); with it closed the exchange runs in the
  *           window, and opening the conversation closes a window that shows answers. Esc, × and a press outside close it
- *           and kept clear of the sprite's figure (padding on the side it sits);
+ *           and kept clear of the sprite's figure (sprite-room.ts's useSpriteRoom on the scroller, shared with the Visuals view);
  *           with no reading, ReadingStart: the typewriter alone, centred (title on the paper, typing while a requested reading has no section; no text, no button: writing starts from the Materials row);
  *           widgets: the view keeps each widget's param values (fitted to its declaration, saved per place), runtime failures (keyed by block id and html generation, so a patched html starts clean; 「请 AI 修正」 sends widgetFix with the block's ids) and questions; a widget question opens AskWindow
  *           under the widget, anchored to its live box, its exchange is every question on that widget and its quote is rebuilt from the current values when sent;
@@ -35,6 +35,7 @@ import { widgetGeneration } from '../../components/widget/generation'
 import { ReadingWidget } from './ReadingWidget'
 import { fitValues, loadValues, paramsStoreKey, saveValues, widgetQuote, widgetTitleOf, type ParamValue, type ParamValues } from './widget-params.ts'
 import type { SpriteBox } from './Sprite'
+import { useSpriteRoom } from './sprite-room.ts'
 import './reading.css'
 
 const WIDGET_SLOTS = 3
@@ -55,18 +56,6 @@ export interface AskTarget {
 }
 
 const WINDOW_WIDTH = 360, GAP = 8
-/** Air between the sprite's figure and the nearest line; the text never narrows below MIN_TEXT for it */
-const SPRITE_AIR = 12, MIN_TEXT = 360
-
-/** Padding that keeps the reading's lines out from under the sprite's figure: on the side the figure sits, as wide as it reaches into the view */
-function spritePadding(view: DOMRect, figure: SpriteBox | null): { start: number; end: number } {
-  if (!figure || figure.bottom <= view.top || figure.top >= view.bottom || figure.right <= view.left || figure.left >= view.right) return { start: 0, end: 0 }
-  const room = Math.max(0, view.width - MIN_TEXT)
-  return (figure.left + figure.right) / 2 >= (view.left + view.right) / 2
-    ? { start: 0, end: Math.min(room, Math.ceil(view.right - figure.left + SPRITE_AIR)) }
-    : { start: Math.min(room, Math.ceil(figure.right - view.left + SPRITE_AIR)), end: 0 }
-}
-
 function blockElement(scroller: HTMLElement, blockId: string): HTMLElement | null {
   return scroller.querySelector<HTMLElement>(`[data-block="${CSS.escape(blockId)}"]`)
 }
@@ -294,20 +283,8 @@ export function ReadingView({ state, requested, startItem, asks, busyFor, onSend
 }) {
   const { studio: { reading: S } } = useT()
   const column = useRef<HTMLDivElement>(null)
-  // ---- Keep text out from under the sprite: re-measure when the figure moves or the view resizes (panes, window) ----
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  const [pad, setPad] = useState({ start: 0, end: 0 })
-  useLayoutEffect(() => {
-    if (!scroller) return
-    const measure = () => {
-      const next = spritePadding(scroller.getBoundingClientRect(), sprite)
-      setPad(previous => previous.start === next.start && previous.end === next.end ? previous : next)
-    }
-    measure()
-    const resize = new ResizeObserver(measure)
-    resize.observe(scroller)
-    return () => resize.disconnect()
-  }, [scroller, sprite?.left, sprite?.top, sprite?.right, sprite?.bottom])
+  const pad = useSpriteRoom(scroller, sprite)
   const [target, setTarget] = useState<AskTarget | null>(null)
   const [extraWidgets, setExtraWidgets] = useState<string[]>([])
   const [expanded, setExpanded] = useState<{ id: string; height: number } | null>(null)

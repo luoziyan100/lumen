@@ -1,8 +1,8 @@
 /**
- * [INPUT]: frame.ts (receiver url, page document, theme css), the visual routes of mastra/data/visuals.ts (bets and looks), useVisuals' state, Kumo Button and Switch, the studio's DeskObject (the lamp),
+ * [INPUT]: frame.ts (receiver url, page document, theme css), the visual routes of mastra/data/visuals.ts (bets and looks), useVisuals' state, Kumo Button and Switch, the studio's DeskObject (the lamp) and useSpriteRoom (mastra/studio/sprite-room.ts, the sprite's figure box from StudioApp),
  *          the shell's visualSnapshot (shell/desktop.ts → electron/visual.ts), i18n `studio.visual` and MODEL_TEXT (visualFix, visualHung); the page talks through the kit's lumen:* messages (public/visual-kit/stage.js)
  * [OUTPUT]: VisualView: the centre's Visuals view. No visual for the shown paper → the lamp alone (role=img, the name for screen readers only). Otherwise a slim bar (依据 switch, 回到上一版 when
- *           there is one) over the page's sandboxed iframe, which fills the stage; one quiet failure line with 「请 AI 修正」 when the page throws or never finishes drawing;
+ *           there is one) over the page's sandboxed iframe, which fills the stage; the whole column gives way to the floating sprite by the Reading view's rule (padding on the figure's side, the page never narrower than 360px; a style change only, so the page neither reloads nor loses its state); one quiet failure line with 「请 AI 修正」 when the page throws or never finishes drawing;
  *           in place of the page, one line 「这一版卡住了」 with 回到上一版 (when there is one), 请 AI 修正 and 仍然打开 when the breaker says the version hung
  * [POS]: the host side of the stage, the Lumen twin of the stage's host.js: the only judge-keeper and state-keeper of a visual page. It sends the page its document (diagnostics, import map,
  *        theme, kit css) through the receiver, answers hello with saved state, bets, theme, the 依据 switch, the data files and whether to audit; persists page state per visual version in localStorage;
@@ -33,6 +33,8 @@ import { desktop } from '../../shell/desktop.ts'
 import type { LumenApi } from '../../mastra/data/client.ts'
 import { openVisual, placeBet, postVisualLook, visualOpened, type Visual, type VisualBet, type VisualOpen } from '../../mastra/data/visuals.ts'
 import { DeskObject } from '../../mastra/studio/objects/DeskObject'
+import type { SpriteBox } from '../../mastra/studio/Sprite'
+import { useSpriteRoom } from '../../mastra/studio/sprite-room.ts'
 import { pageDocument, receiverUrl, visualOrigin, visualThemeCss, type VisualTheme } from './frame.ts'
 import type { VisualsState } from './useVisuals.ts'
 import './visual.css'
@@ -185,10 +187,11 @@ function Stage({ api, topicId, visual, theme, basis, force, onOpenSource, onFail
   return <iframe ref={frame} className="visual-frame" title={S.frame(visual.title)} sandbox="allow-scripts" src={receiverUrl(origin)} />
 }
 
-export function VisualView({ api, topicId, state, onOpenSource, onSay }: {
+export function VisualView({ api, topicId, state, sprite, onOpenSource, onSay }: {
   api: LumenApi
   topicId: string
   state: VisualsState
+  sprite: SpriteBox | null
   onOpenSource: (itemId: string, page?: number) => void
   onSay: (text: string) => Promise<string | null>
 }) {
@@ -201,6 +204,8 @@ export function VisualView({ api, topicId, state, onOpenSource, onSay }: {
   const [hung, setHung] = useState<string | null>(null), [forced, setForced] = useState<string | null>(null)
   const key = visual ? `${visual.id}:${visual.version}` : ''
   const onHung = useRef((which: string) => setHung(which)).current
+  const [view, setView] = useState<HTMLDivElement | null>(null)
+  const pad = useSpriteRoom(view, sprite)
   if (!visual) return <div className="studio-later" role="img" aria-label={S.empty}><DeskObject slot="visual" className="studio-later-object" /></div>
   function flipBasis(on: boolean) {
     setBasis(on)
@@ -210,7 +215,7 @@ export function VisualView({ api, topicId, state, onOpenSource, onSay }: {
     if (!visual || failure === null) return
     setNote((await onSay(MODEL_TEXT.visualFix(visual.title, visual.version, failure, visual.itemId))) ?? '')
   }
-  return <div className="visual-view" data-theme-scheme={theme}>
+  return <div ref={setView} className="visual-view" data-theme-scheme={theme} style={{ paddingInlineStart: pad.start, paddingInlineEnd: pad.end }}>
     <div className="visual-bar">
       <span className="visual-bar-title" title={visual.title}>{visual.title}</span>
       <span className="visual-bar-tools">

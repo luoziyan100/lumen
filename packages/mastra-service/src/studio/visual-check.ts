@@ -265,7 +265,7 @@ export function checkVisualHtml(html: string, input: VisualCheckInput): { pins: 
   for (const name of read) if (!declared.includes(name)) refuse('params', `读了 p.values.${name}，可 params([...]) 里没有声明「${name}」；补上声明（name、type、label、范围与默认值）`)
 
   const selfRemove = /\bwhile\s*\(\s*([\w$.]+)\.(?:firstChild|lastChild|firstElementChild|lastElementChild|childNodes\.length|children\.length)\s*\)\s*\{?\s*\1\.remove\(\)/.exec(all)
-  if (selfRemove) refuse('loop', `的「${selfRemove[0].slice(0, 60)}」删的是 ${selfRemove[1]} 自己，它的子节点还在，循环永不结束，会冻住整个应用；清空元素写 ${selfRemove[1]}.replaceChildren()`)
+  if (selfRemove) refuse('loop', `的「${selfRemove[0].slice(0, 60)}」删的是 ${selfRemove[1]} 自己，它的子节点还在，循环永不结束，页面会卡住；清空元素写 ${selfRemove[1]}.replaceChildren()`)
   for (const args of calls(all, 'calc')) {
     const name = /^\s*(['"])([^'"]+)\1/.exec(args)?.[2] ?? args.slice(0, 30)
     if (/\bcheck\s*:\s*(?:async\b|function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/.test(args))

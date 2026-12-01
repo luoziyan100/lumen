@@ -304,7 +304,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
               land={land} onLanded={landed} onDismissStep={dismissStep} onAct={usage.act} />
             : view === 'board' ? <Board api={api} board={board} drawing={signal.drawing} focus={focus} sediment={sediment} invite={invite} />
             : view === 'map' ? <ConceptMap state={concepts} topicId={topic.id} paper={readings.items.length ? readings.itemId : null} titles={new Map(materials.items.map(item => [item.id, item.title]))} jumps={conceptJumps} />
-            : view === 'visual' ? <VisualView api={api} topicId={topic.id} state={visuals} onOpenSource={openSource} onSay={text => say(null, text)} />
+            : view === 'visual' ? <VisualView api={api} topicId={topic.id} state={visuals} sprite={figure} onOpenSource={openSource} onSay={text => say(null, text)} />
             : view === 'settled' ? <Takeaways sediment={sediment} onJump={(elementId, sheetId) => { setView('board'); board.select(sheetId); setFocus({ elementId, nonce: Date.now() }) }} />
             // A view not open yet is its object alone, centred; 「还没开放」 is the container's name for screen readers, never visible text
             : <div className="studio-later" role="img" aria-label={S.notOpen}>
