@@ -174,6 +174,8 @@ export interface SedimentEntry {
   state: string
   /** The quote's source (S2): which user message of which conversation, the full original, and the fragments kept deleted */
   quote: { threadId: string; messageId: string; original: string; fragments: SedimentFragment[] } | null
+  /** The offer a confirm consumed (since 2026-12-03; null for a typed entry, an entry from before, or a library opened before the column was added): the conversation's quote card shows 「已留下」 by it */
+  offerId: string | null
   links: SedimentLink[]
   createdAt: string
   updatedAt: string

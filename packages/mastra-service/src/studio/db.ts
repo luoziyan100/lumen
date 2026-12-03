@@ -6,7 +6,8 @@
  *           the visuals (visuals: one per topic and library item pointing at the shown version; visual_versions keeps that one and the one before the last write, html, data files with provenance, questions and sealed answers; visual_bets: the user's bets, one per version and question; visual_looks: the app's latest look at one version; visual_opens: the breaker's opening or hung mark per version), all cascading from the topic and the library item,
  *           the global concept map (concepts with name_by, concept_names: every normalized name and alias, globally unique, dying with its concept; concept_mentions cascading from the topic and the library item, with introduced (1 the paper introduced the concept, 0 it only used it, NULL not said; added on demand); concept_edges cascading from both ends; concept_tombstones: names the user deleted) and the R20 pending_deletions journal — all additive, no legacy column migrations; older libraries get
  *           missing columns on demand (only on this service-start path)
- *           schema=false only opens, never creates or adds columns, and refuses an incomplete schema (for data-only tools like backfill); schemaGaps; transaction: a synchronous immediate transaction
+ *           schema=false only opens, never creates or adds columns, and refuses an incomplete schema (for data-only tools like backfill); schemaGaps; transaction: a synchronous immediate transaction.
+ *           Optional columns (sediment_entries.offer_id, 2026-12-03, no foreign key since offer rows are deleted) are added on start like the rest but never counted as gaps: their readers take a missing column as null
  * [POS]: the only place studio tables are created; shares the file with catalog/ reading cursors, never touches Mastra's mastra.sqlite
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -230,9 +231,10 @@ const COLUMNS: [table: string, column: string, type: string][] = [
   ['library_items', 'authors', 'TEXT'], ['library_items', 'year', 'INTEGER'], ['library_items', 'arxiv_id', 'TEXT'], ['library_items', 'title_source', 'TEXT'],
   ['concept_mentions', 'introduced', 'INTEGER'],
 ]
+const OPTIONAL: [table: string, column: string, type: string][] = [['sediment_entries', 'offer_id', 'TEXT']]
 
 function migrate(db: DatabaseSync) {
-  for (const [table, column, type] of COLUMNS)
+  for (const [table, column, type] of [...COLUMNS, ...OPTIONAL])
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(row => row.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
 }
 

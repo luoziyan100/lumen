@@ -4,7 +4,7 @@
  *           results in Chinese and English and refuses changed/added/reordered characters, splices, foreign threads; settled shares the entry transaction
  *           on old blocks (releases on the last link, rev conflicts, superseded is no evidence, every link marked retired); invites point at live elements of the run's
  *           target or at nothing, latest replaces, nothing written; sediment_quote binds the newest matching user message and its elementIds follow the invite rule
- *           (no evidence link from elements); confirm counts kept vs restored (S14); R17 keeps entries and marks links deleted (the confirm body carries the takeaway count); topicState carries sediment within its cap; entries write while a
+ *           (no evidence link from elements); a confirm stamps the entry's offerId, and a library without that optional column opens under schema=false with offerId null (2026-12-03); with no live sheet (2026-12-03) sediment_quote still offers, returns the offerId and refuses elementIds, and /takeaway is never a quote source; confirm counts kept vs restored (S14); R17 keeps entries and marks links deleted (the confirm body carries the takeaway count); topicState carries sediment within its cap; entries write while a
  *           run is parked (S10); a run that never touches sediment leaves nothing behind
  * [POS]: P1-1's service-side mechanism acceptance; the controllable model proves mechanism only and never stands in for real-model acceptance
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createHttpService } from '../../src/server.ts'
+import { openStudio } from '../../src/studio/studio.ts'
 import { topicState } from '../../src/studio/board-tools.ts'
 import { layOut, legacyBlock } from './canvas-fixtures.ts'
 import { quotePlan } from '../../src/studio/sediment.ts'
@@ -427,4 +428,73 @@ test('sediment_quote elementIds follow the invite rule: live elements of the run
     assert.equal(kept.status, 201)
     assert.deepEqual((kept.body as { links: unknown[] }).links, [], 'canvas elements never become evidence links')
   } finally { await env.close() }
+})
+
+test('/takeaway (2026-12-03): with no live sheet sediment_quote still offers and returns the offerId, refuses elementIds and stores nothing then; a conversation whose only user message is /takeaway has no words to quote', { timeout: 60000 }, async () => {
+  let calls = 0
+  const call = (name: string, args: unknown) => toolReply(name, args, `call-${++calls}`)
+  const env = await environment(request => {
+    const { text, results } = said(request)
+    if (results) return textReply('好')
+    if (text.includes('/takeaway')) return call('sediment_quote', { text: '/takeaway' })
+    if (text.includes('指一下')) return call('sediment_quote', { text: '注意力就是对齐', elementIds: ['gist'] })
+    if (text.includes('注意力')) return call('sediment_quote', { text: '注意力就是对齐' })
+    return textReply('好')
+  })
+  try {
+    ensureTopic(env.service, 'p', '反馈')
+    for (const sheet of env.studio.board.sheets('p')) assert.equal((await env.remove('p', sheet.id, true)).status, 200)
+    assert.equal(env.studio.board.sheets('p').filter(sheet => sheet.state === 'live').length, 0, 'no live sheet left')
+    assert.equal((await env.open('p', 'a')).status, 201)
+    const session = await env.service.application.session('p', 'a')
+    const toolText = () => JSON.stringify(env.fixture.requests.at(-1)!.messages.filter(message => message.role === 'tool'))
+    const send = async (message: string) => {
+      const before = env.fixture.requests.length
+      assert.equal((await env.send('p:a', message)).status, 200)
+      await until(() => env.fixture.requests.length >= before + 2 && !session.displayState.get().isRunning, `run ${message} did not finish`)
+    }
+    await send('/takeaway')
+    assert.match(toolText(), /sediment\.quote_invalid|只删字得到/, '/takeaway is never a quote source')
+    assert.doesNotMatch(toolText(), /board\.no_live_sheet/, 'no board is not the refusal')
+    assert.deepEqual((await env.sediment('p')).offers, [])
+    await send('我觉得注意力就是对齐吧')
+    const [offer] = (await env.sediment('p')).offers as unknown as { id: string; original: string; text: string; elementIds: string[] }[]
+    assert.ok(offer, 'an offer without a board')
+    assert.deepEqual([offer.original, offer.text, offer.elementIds], ['我觉得注意力就是对齐吧', '注意力就是对齐', []])
+    assert.match(toolText(), new RegExp(`"offerId\\\\?":\\\\?"${offer.id}`), toolText().slice(0, 400))
+    await send('注意力就是对齐，指一下')
+    assert.match(toolText(), /这一轮没有白板，elementIds 指不到任何元素/, toolText().slice(0, 400))
+    assert.equal((await env.sediment('p')).offers.length, 1, 'a refused quote stores no offer')
+    assert.equal(rows(env.dataRoot, 'sediment_entries'), 0, 'no entry until the user keeps it')
+    assert.equal((await env.post('p', { offerId: offer.id })).status, 201)
+    assert.deepEqual((await env.sediment('p')).items.map(item => item.text), ['注意力就是对齐'])
+  } finally { await env.close() }
+})
+
+test('offer_id (2026-12-03): a confirm stamps the entry with the offer it consumed, typed entries carry null; a library from before the column opens under schema=false unchanged and reads offerId as null; the next service start adds it', async () => {
+  const dataRoot = await mkdtemp(join(tmpdir(), 'lumen-offer-id-'))
+  const columns = () => {
+    const db = new DatabaseSync(join(dataRoot, 'catalog.sqlite'), { readOnly: true })
+    try { return (db.prepare('PRAGMA table_info(sediment_entries)').all() as { name: string }[]).map(row => row.name) } finally { db.close() }
+  }
+  try {
+    let studio = openStudio(dataRoot)
+    studio.topics.create('反馈', 'p')
+    const offer = studio.sediment.offerAdd('p', { threadId: 'p:a', messageId: 'm1', text: '注意力就是对齐', original: '我觉得注意力就是对齐', fragments: [{ start: 0, end: 3, text: '我觉得' }] })
+    const kept = studio.sediment.offerConfirm('p', offer.id)
+    const typed = studio.sediment.create('p', { text: '自己写的一句', origin: 'typed' })
+    assert.deepEqual([kept.offerId, typed.offerId], [offer.id, null])
+    assert.deepEqual(studio.sediment.list('p').items.map(item => item.offerId), [null, offer.id])
+    studio.db.exec('ALTER TABLE sediment_entries DROP COLUMN offer_id')
+    studio.close()
+    const before = columns()
+    assert.ok(!before.includes('offer_id'), 'stands in for a library from before the column')
+    studio = openStudio(dataRoot, { schema: false })
+    try {
+      assert.deepEqual(studio.sediment.list('p').items.map(item => [item.text, item.offerId]), [['自己写的一句', null], ['注意力就是对齐', null]])
+    } finally { studio.close() }
+    assert.deepEqual(columns(), before, 'schema=false adds nothing')
+    studio = openStudio(dataRoot)
+    try { assert.ok(columns().includes('offer_id'), 'a service start adds the column') } finally { studio.close() }
+  } finally { await rm(dataRoot, { recursive: true, force: true }) }
 })

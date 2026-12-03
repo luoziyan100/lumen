@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 原生 SessionFeed/DisplayState、原生reasoning/工具轮次投影与真实用户消息计时、子任务轮询、当前会话稿件路径与已有 AssistantContent 沙箱
- * [OUTPUT]: Conversation：原消息舞台与输入坞、折叠思考和轮次导航；白板写入只显示卡片（R6，点卡把元素交给白板；擦除卡没有可跳的元素；BoardCardRow 导出给新旧历史卡片的测试）并把「正在画/已写完」通过 onBoard 交给外壳；可复用精灵持有的原生 session，收起不确认已读、展开不重复订阅；reveal 把对话滚到指定消息并短暂高亮（无 messageId 则回到最新；消息还没加载就等历史到了再滚）；运行错误保留，连接错误可重试；审批/追问与进行中的专家任务固定在输入卡上方(专家目录在右轨，对话底部始终是最新消息)，消息按坞高度让位；子任务轮询同一世代串行；滚动只在用户停留底部时追新；widget 回调稳定以保留历史消息 memo
+ * [OUTPUT]: Conversation：原消息舞台与输入坞、折叠思考和轮次导航；白板写入只显示卡片（R6，点卡把元素交给白板；擦除卡没有可跳的元素；BoardCardRow 导出给新旧历史卡片的测试）；报价卡交给外壳的 renderQuote 画（它持有沉淀状态，对话不另订阅）并把「正在画/已写完」通过 onBoard 交给外壳；可复用精灵持有的原生 session，收起不确认已读、展开不重复订阅；reveal 把对话滚到指定消息并短暂高亮（无 messageId 则回到最新；消息还没加载就等历史到了再滚）；运行错误保留，连接错误可重试；审批/追问与进行中的专家任务固定在输入卡上方(专家目录在右轨，对话底部始终是最新消息)，消息按坞高度让位；子任务轮询同一世代串行；滚动只在用户停留底部时追新；widget 回调稳定以保留历史消息 memo
  * [POS]: 新会话组合，不依赖旧 chat reducer；按身份 key 挂载以隔离草稿和迟到结果
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { errorText, useT } from '../../i18n/index.ts'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@cloudflare/kumo/components/button'
 import { AssistantContent } from '../../components/widget/AssistantContent'
 import { LumenApi, type ChildTask, type Identity, type DisplayState } from '../data/client.ts'
@@ -17,7 +17,7 @@ import { TurnRail } from './conversation/transcript/TurnRail'
 import { messageAnchor, userContent } from './conversation/transcript/content'
 import './conversation/transcript/transcript.css'
 import { Composer } from './conversation/Composer'
-import { createConversationProjection, turnStartedAt, type BoardCard } from './conversation/process/project'
+import { createConversationProjection, turnStartedAt, type BoardCard, type QuoteCard } from './conversation/process/project'
 import { ProcessRow, ThoughtRow, Waiting } from './conversation/process/Rows'
 import { Question } from './conversation/question/Question'
 import { workspaceLink, type FileTarget } from '../data/file-links'
@@ -40,7 +40,7 @@ export function BoardCardRow({ card, onFocus }: { card: BoardCard; onFocus?: (bl
   const body = <><span className="board-card-verb">{verb}</span>{card.title && <> · <b>{card.title}</b></>}{card.error && <span className="board-card-error">{S.card.error(card.error)}</span>}</>
   return <div className={`board-card board-card-${card.status}`}>{card.blockId && onFocus && card.status !== 'failed' ? <button type="button" onClick={() => onFocus(card.blockId!)}>{body}</button> : <span>{body}</span>}</div>
 }
-export function Conversation({ api, identity, onActivity, onOpenFile, onSettings, activePath, onClearActivePath, onFocusBlock, onBoard, session: sharedSession, reveal }: { api: LumenApi; identity: Identity; onActivity: () => void; onOpenFile: (target: FileTarget) => void; onSettings?: () => void; activePath?: string | null; onClearActivePath?: () => void; onFocusBlock?: (blockId: string) => void; onBoard?: (signal: BoardSignal) => void; session?: ReturnType<typeof useSession>; reveal?: Reveal | null }) {
+export function Conversation({ api, identity, onActivity, onOpenFile, onSettings, activePath, onClearActivePath, onFocusBlock, onBoard, renderQuote, session: sharedSession, reveal }: { api: LumenApi; identity: Identity; onActivity: () => void; onOpenFile: (target: FileTarget) => void; onSettings?: () => void; activePath?: string | null; onClearActivePath?: () => void; onFocusBlock?: (blockId: string) => void; onBoard?: (signal: BoardSignal) => void; renderQuote?: (card: QuoteCard) => ReactNode; session?: ReturnType<typeof useSession>; reveal?: Reveal | null }) {
   const { chat: C, greeting } = useT()
   const localSession = useSession(api, sharedSession ? null : identity)
   const { feed, view } = sharedSession ?? localSession
@@ -123,6 +123,7 @@ export function Conversation({ api, identity, onActivity, onOpenFile, onSettings
         if (row.kind === 'thought') return <ThoughtRow key={row.id} row={row} />
         if (row.kind === 'process') return <ProcessRow key={row.id} row={row} />
         if (row.kind === 'board') return <BoardCardRow key={row.id} card={row} onFocus={onFocusBlock} />
+        if (row.kind === 'quote') return renderQuote ? <div key={row.id}>{renderQuote(row)}</div> : null
         const message = row.message
         return <article className={`msg-group msg-group-${messageRole(message)} mw-message mw-${messageRole(message)}${lit === message.id ? ' is-revealed' : ''}`} key={row.id} id={messageAnchor(message.id)}>
         <div className={`bubble bubble-${messageRole(message)}`}>

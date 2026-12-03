@@ -254,7 +254,8 @@ button.source-chip:hover { color: var(--accent-ink); border-color: var(--accent-
 .board-card > button, .board-card > span { display: inline-flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--fill-subtle); color: var(--text-soft); font-size: var(--st-note); }
 .board-card > button { cursor: pointer; }
 .board-card > button:hover { color: var(--accent-ink); border-color: var(--accent-hover); }
-.board-card-failed > span { color: var(--danger); border-style: dashed; }
+.board-card-failed > span { color: var(--danger); border-style: dashed; align-items: baseline; padding-block: 4px; }
+.board-card-verb { flex: none; white-space: nowrap; }
 
 
 /* ---- P1 takeaways (S8/S9/S14): dashed entry frames, the restorable strikethrough, evidence chips, the full-board row and the habits pane; existing tokens only ---- */
@@ -295,6 +296,9 @@ button.sediment-chip:hover { color: var(--accent-ink); border-color: var(--accen
 .sediment-offer .sediment-quote { font-size: var(--st-body); color: var(--text); }
 .sediment-offer-actions { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
 .sediment-offer-dismiss { color: var(--text-soft); }
+.quote-card { margin: 8px 24px; }
+.sediment-offer.is-settled .sediment-quote { color: var(--text-soft); }
+.sediment-offer-state { font-size: var(--st-label); color: var(--text-soft); }
 .sediment-original-toggle { background: none; border: none; padding: 0; font-size: var(--st-label); color: var(--text-soft); cursor: pointer; text-decoration: underline dotted; }
 /* The sediment row inside the board (S9c): below the canvas, above the sheet strip */
 .board-sediment-row { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; max-width: 760px; margin: 0 auto; width: 100%; }

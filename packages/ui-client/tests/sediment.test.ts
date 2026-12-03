@@ -5,7 +5,7 @@
  *           a refused create keeping the typed line (S10); the offer's strikethrough restore/re-delete and keep as a quoted entry with the original expandable (S9);
  *           a link to an old block (retired with the canvas) shows its title only and a click changes nothing; the R17 dialog carrying the affected takeaway count and the
  *           deleted chip after it (S3); the speech-habits list and per-line delete in settings (S14), and the English catalog render
- * [POS]: P1-1's UI mechanism acceptance; the controllable model proves mechanism only and never stands in for real-model acceptance; no WebKit coverage claimed
+ * [POS]: P1-1's UI mechanism acceptance (offers are read inside the Takeaways view: since 2026-12-03 the same offer also shows as a quote card in the conversation); the controllable model proves mechanism only and never stands in for real-model acceptance; no WebKit coverage claimed
  *        Each sprite turn waits until it is over as the person sees it (model done, service idle, conversation connected with Send back), never on the polled topic light alone
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -242,16 +242,16 @@ test('S8/S9/S14 全流程：精灵画→邀请指着它画的元素→跳过与�
     // ---- The offer: strikethrough restore/re-delete, keep as a quoted entry, the original expands (S9) ----
     await act(async () => tab('settled').click())
     await turn('递回', '递回')
-    await until(() => $$('.sediment-offer').length === 1, '报价单应出现在输入上方')
-    const strike = $('.sediment-offer .sediment-strike') as HTMLButtonElement
+    await until(() => $$('.sediment-view .sediment-offer').length === 1, '报价单应出现在输入上方')
+    const strike = $('.sediment-view .sediment-offer .sediment-strike') as HTMLButtonElement
     assert.ok(strike, '被删的字带删除线')
     await act(async () => strike.click())
-    assert.ok($('.sediment-offer .sediment-strike')!.classList.contains('is-restored'), '点一下放回')
-    await act(async () => $('.sediment-offer .sediment-strike')!.click())
-    assert.ok(!$('.sediment-offer .sediment-strike')!.classList.contains('is-restored'), '再点一下再删')
+    assert.ok($('.sediment-view .sediment-offer .sediment-strike')!.classList.contains('is-restored'), '点一下放回')
+    await act(async () => $('.sediment-view .sediment-offer .sediment-strike')!.click())
+    assert.ok(!$('.sediment-view .sediment-offer .sediment-strike')!.classList.contains('is-restored'), '再点一下再删')
     await click(S.sediment.offerKeep)
     await until(() => $$('.sediment-entry').length === 2, '确认后成为条目')
-    await until(() => $$('.sediment-offer').length === 0, '报价单随之消失')
+    await until(() => $$('.sediment-view .sediment-offer').length === 0, '报价单随之消失')
     const quoted = $$('.sediment-entry')[0]!
     assert.match(quoted.querySelector('.sediment-origin')!.textContent!, /原话/)
     await act(async () => quoted.querySelector('.sediment-origin')!.click())

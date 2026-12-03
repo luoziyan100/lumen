@@ -99,7 +99,7 @@ export const en = {
       evidenceGone: 'Board deleted', jump: (title: string) => `Jump to the evidence “${title}”`,
       edit: 'Edit', saving: 'Saving…', delete: 'Delete this takeaway', deleteAsk: 'Delete this takeaway?',
       skip: 'Skip', inviteBy: "The AI's question",
-      offerKeep: 'Keep', offerDismiss: 'Dismiss', restore: 'Put this back',
+      offerKeep: 'Keep', offerDismiss: 'Dismiss', restore: 'Put this back', offerKept: 'Kept', offerGone: 'Dismissed', quoting: 'Handing your words back', quoteFailed: "Couldn't hand your words back",
       unsupported: "This service version doesn't have takeaways yet. Restart the service to enable them.",
       writeFromBlock: 'Write a takeaway from this block',
       linkStale: 'This block just changed: link it again',
@@ -172,7 +172,7 @@ export const en = {
     jumpLatest: 'Jump to latest', add: 'Add', addFile: 'Add files', skills: 'Research skills', noSkills: 'No skills installed yet', readingSkills: 'Loading skills…',
     manageSkills: 'Manage skills', activeDoc: 'Current draft', clearActiveDoc: 'Stop using this draft', pickModel: 'Choose model', manageModels: 'Manage model profiles…',
   },
-  slash: { label: 'Skill picker', noMatch: 'No matching skills' },
+  slash: { label: 'Skill picker', noMatch: 'No matching skills', takeaway: 'takeaway', takeawayHint: "Ask whether you're ready to keep a takeaway" },
   transcript: {
     previewImage: (name: string) => `Preview image ${name}`, image: (index: number) => `Image ${index}`, copyFailed: "Couldn't copy. Select the text and copy it yourself",
     copyInput: 'Copy this message', copyAnswer: 'Copy this answer', turns: 'Conversation turns', turn: (index: number, label: string) => `Turn ${index}: ${label}`,

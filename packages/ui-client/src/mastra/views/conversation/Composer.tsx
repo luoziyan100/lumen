@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 固定身份的 SessionFeed/欢迎态按需准备、会话草稿、原生运行状态与问询插槽，原BorderBeam视觉与统一图标入口
- * [OUTPUT]: Composer：完整输入卡、模型菜单与互斥发送/停止、坞上方问询；新草稿聚焦输入，可停止期间保留草稿且不提交；连接中的发送显示「连上后发送」，连上即发
+ * [OUTPUT]: Composer：完整输入卡、模型菜单与互斥发送/停止、坞上方问询；新草稿聚焦输入，可停止期间保留草稿且不提交；连接中的发送显示「连上后发送」，连上即发；斜杠菜单的 takeaway 行把草稿换成 MODEL_TEXT.takeaway 走同一条发送路径，不带当前稿（服务按整条 `/takeaway` 认出它不是用户的话）
  * [POS]: 视图卸载仅释放订阅；草稿、提交快照和失败材料由同会话 draft 保留
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { useT, errorText } from '../../../i18n/index.ts'
+import { MODEL_TEXT } from '../../../i18n/locales/model.ts'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { BorderBeam } from 'border-beam'
 import { Button } from '@cloudflare/kumo/components/button'
@@ -36,7 +37,7 @@ export function Composer({ api, identity, feed, connected, canStop, queued, onAc
     element.style.height = 'auto'
     element.style.height = `${Math.min(element.scrollHeight, 168)}px`
   }, [draft])
-  const slash = useSkillSlash({ api, identity, text: draft, anchor: card, prepareSession, onManage: () => { void manageSkills() } })
+  const slash = useSkillSlash({ api, identity, text: draft, anchor: card, prepareSession, onManage: () => { void manageSkills() }, onTakeaway: () => send(MODEL_TEXT.takeaway) })
   useEffect(() => {
     let active = true
     void api.settings().then(value => { if (active) { setModels(value); if (!value.busy) setError('') } }).catch(() => {})
@@ -83,16 +84,18 @@ export function Composer({ api, identity, feed, connected, canStop, queued, onAc
     setSendOnConnect(false)
     send()
   }, [sendOnConnect, ready])
-  function send() {
+  function send(chosen?: string) {
     if (canStop) return
-    if (!ready) { if (draft.trim() || files.length) setSendOnConnect(true); return }
+    const command = chosen ?? (draft.trim() === MODEL_TEXT.takeaway ? MODEL_TEXT.takeaway : undefined)
+    if (command) store.setText(command)
+    if (!ready) { if (command || draft.trim() || files.length) setSendOnConnect(true); return }
     setError('')
     const target = feed ?? (async () => {
       setPreparingSend(true)
       try { return await prepareSession!() }
       finally { if (alive.current) setPreparingSend(false) }
     })
-    void store.send(api, target, activePath).then(sent => { if (sent) onActivity() })
+    void store.send(api, target, command ? null : activePath).then(sent => { if (sent) onActivity() })
   }
   return <div className="composer-dock mw-composer-dock">
     {prompt}

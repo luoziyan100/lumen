@@ -95,7 +95,7 @@ export const zh: Messages = {
       evidenceGone: '白板已删除', jump: title => `跳到证据「${title}」`,
       edit: '改字', saving: '保存中…', delete: '删除这条', deleteAsk: '删除这条沉淀？',
       skip: '跳过', inviteBy: 'AI 的邀请',
-      offerKeep: '留下', offerDismiss: '不要', restore: '放回这个字',
+      offerKeep: '留下', offerDismiss: '不要', restore: '放回这个字', offerKept: '已留下', offerGone: '不要了', quoting: '正在递回你的原话', quoteFailed: '没递回来',
       unsupported: '当前服务还没有沉淀，重启服务后可用。',
       writeFromBlock: '从这块写一条沉淀',
       linkStale: '这块刚被改过，再挂一次',
@@ -166,7 +166,7 @@ export const zh: Messages = {
     jumpLatest: '回到最新', add: '添加', addFile: '添加文件', skills: '研究技能', noSkills: '还没有安装技能', readingSkills: '正在读取技能…',
     manageSkills: '管理技能', activeDoc: '当前稿', clearActiveDoc: '取消当前稿', pickModel: '选择模型', manageModels: '管理模型配置…',
   },
-  slash: { label: '技能快捷选择', noMatch: '没有匹配的技能' },
+  slash: { label: '技能快捷选择', noMatch: '没有匹配的技能', takeaway: 'takeaway', takeawayHint: '请 AI 看看现在能不能沉淀' },
   transcript: {
     previewImage: name => `预览图片 ${name}`, image: index => `图片 ${index}`, copyFailed: '复制失败，请手动选择文本复制',
     copyInput: '复制这条输入', copyAnswer: '复制这条回答', turns: '对话轮次', turn: (index, label) => `第 ${index} 轮：${label}`,

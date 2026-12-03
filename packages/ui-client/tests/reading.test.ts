@@ -5,7 +5,7 @@
  *           says 「打开解读」; sections appear as their reading_write calls complete (the 5s fallback poll is disabled here); a paper paragraph shows its quote line with the chip at its end (no tooltip copy), paper chips name the page and open split reading,
  *           inference chips are dashed; only a selection inside one paragraph opens the window (not on a chip or the quote line); Enter sends the documented message; the reply streams into the window from the one
  *           shared subscription; Esc closes; the footprint reopens the exchange; a follow-up continues the same conversation and its Markdown reply renders as strong/li/blockquote (G3); keep stores only typed words; conversation's run gets the service's readable 409 and nothing is sent; an accepted question posts one ask record with its block id only, a refused one posts none; footprints survive a reload and are inline role="button" spans opened by Enter/Space (G4);
- *           the service's readingQuestion reads the real askReading output exactly as parseAsk does, and userWords drops the quote (G1 binding); userWords gives nothing for the
+ *           the service's readingQuestion reads the real askReading output exactly as parseAsk does, and userWords drops the quote (G1 binding); userWords gives nothing for the real MODEL_TEXT.takeaway (alone or with the upload list), nor for the
  *           program-written messages (write request, widget message, diagram fix, widget fix) and drops the upload list (R13); a widget question (title line plus 「当前参数」 line) reads the same on
  *           both sides with only the words as the person's, and readingAsks ties it to its widget by section and title (widgetIdle for an untitled one); a half-step question (the unknown line, the answer line naming a page, the answer block's title or its section, and the pinned block id) reads the same on both sides, only the words count, it belongs to its reading and never becomes a footprint, and a completed reading_step refreshes the view;
  *           living-reading explorable: in-place widget expand closes AskWindow first, keeps the exact iframe DOM node and 3-slot auto-run quota, routes expanded WIDGET_SEND with R13 marker + live reading_insert + 8255d27 auto-focus, Esc collapses in place (both outer window Esc and iframe-focused WIDGET_ESCAPE with source check; inline WIDGET_ESCAPE is a no-op), and receiver re-reports natural height on leaving fillHeight and forwards Escape in capture phase
@@ -257,7 +257,7 @@ test('a half-step question: two program lines (the unknown, where the answer is)
   assert.deepEqual(placeFootprints(reading, [ask]).get('p1'), { ranges: [], margin: [] }, 'a half-step question leaves no footprint')
 })
 
-test('program-written messages are not the person\'s words: write request, widget message, diagram fix, widget fix, the upload list', () => {
+test('program-written messages are not the person\'s words: write request, widget message, diagram fix, widget fix, /takeaway, the upload list', () => {
   for (const text of [
     MODEL_TEXT.writeReading('A theory of cortical responses', 'item-1'),
     MODEL_TEXT.writeReading('Title · with 《marks》）and more', 'item-2'),
@@ -265,6 +265,7 @@ test('program-written messages are not the person\'s words: write request, widge
     MODEL_TEXT.widgetSend('  参数 3\n第二行 '),
     MODEL_TEXT.mermaidFix('graph TD\nA-->B', 'Parse error on line 2'),
     MODEL_TEXT.widgetFix('Free energy', '2. 机制', '增益', 'ReferenceError: gain is not defined', 'item-1', 'p0123456789'),
+    MODEL_TEXT.takeaway,
     MODEL_TEXT.widgetFix('Free energy', '2. 机制', '增益', pageErrorText({ message: 'ReferenceError: gain is not defined', line: 7, column: 3 }, '<p>a</p>\n<p>b</p>\n<p>c</p>\n<p>d</p>\n<p>e</p>\n<p>f</p>\n  gain++'), 'item-1', 'p0123456789'),
   ]) {
     assert.equal(userWords(text), '', `程序代写的不算用户的话：${text}`)
@@ -278,6 +279,8 @@ test('program-written messages are not the person\'s words: write request, widge
   const typed = '这里的上界为什么成立？'
   const withList = `${typed}\n\n${MODEL_TEXT.uploadedMaterials}\n- paper.pdf: item-9`
   assert.equal(userWords(withList), typed, '上传清单不算用户的话')
+  assert.equal(MODEL_TEXT.takeaway, '/takeaway', 'the slash row sends the bare command')
+  assert.equal(userWords(`${MODEL_TEXT.takeaway}\n\n${MODEL_TEXT.uploadedMaterials}\n- paper.pdf: item-9`), '', '/takeaway with an upload is still the program\'s')
   assert.equal(userWords('我说的话里提到 — 小实验 也没关系'), '我说的话里提到 — 小实验 也没关系', 'the mark counts only as the first line')
   assert.equal(userWords('请为《X》写一份解读。我自己还想补一句'), '请为《X》写一份解读。我自己还想补一句', 'a typed sentence that starts like the request stays the person\'s')
 })

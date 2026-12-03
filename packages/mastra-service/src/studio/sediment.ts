@@ -1,7 +1,7 @@
 /**
  * [INPUT]: studio/db transactions, current blocks/sheets state (settled is derived from links), sediment DTOs from types
  * [OUTPUT]: SedimentStore: entry create/list/edit (an edit appends a revision row)/remove (the last link gone returns the block to current), offers add/list/consume (confirm takes the
- *           final text and re-checks delete-only)/dismiss, per-sheet invites (latest replaces; they point at canvas elements, possibly none), and the speech-habits table (S14: kept/restored counted only on confirm, listable and deletable);
+ *           final text, re-checks delete-only and stamps the entry with the offer's id, so a quote card in the conversation knows its own offer was kept)/dismiss, per-sheet invites (latest replaces; they point at canvas elements, possibly none), and the speech-habits table (S14: kept/restored counted only on confirm, listable and deletable);
  *           quotePlan — R13's delete-only subsequence planner (pure, no tic list, returns the deleted fragments)
  * [POS]: the only sediment store. Entry text is written only through user HTTP (R13); AI tools only leave invites and offers; links and settled share one transaction (S3),
  *        and links carry no foreign key on purpose: after a sheet delete they keep their stored titles for display while entries and text stay (R17).
@@ -84,7 +84,7 @@ function entry(row: Row, links: SedimentLink[]): SedimentEntry {
     id: String(row.id), topicId: String(row.topic_id), text: String(row.text), origin: row.origin as SedimentOrigin, state: String(row.state),
     quote: row.quote_thread_id === null ? null : { threadId: String(row.quote_thread_id), messageId: String(row.quote_message_id),
       original: String(row.quote_original), fragments: JSON.parse(String(row.quote_fragments ?? '[]')) as SedimentFragment[] },
-    links, createdAt: String(row.created_at), updatedAt: String(row.updated_at),
+    offerId: row.offer_id === undefined || row.offer_id === null ? null : String(row.offer_id), links, createdAt: String(row.created_at), updatedAt: String(row.updated_at),
   }
 }
 
@@ -141,12 +141,12 @@ export class SedimentStore {
   }
 
   /** No-transaction core: the caller is already inside one (offerConfirm), or create() wraps it. */
-  private insert(topicId: string, input: CreateEntryInput, text: string, fragments: SedimentFragment[] = []): SedimentEntry {
+  private insert(topicId: string, input: CreateEntryInput, text: string, fragments: SedimentFragment[] = [], offerId: string | null = null): SedimentEntry {
     const id = randomUUID(), now = new Date().toISOString()
-    this.db.prepare(`INSERT INTO sediment_entries (id, topic_id, text, origin, state, quote_thread_id, quote_message_id, quote_original, quote_fragments, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'unverified', ?, ?, ?, ?, ?, ?)`)
+    this.db.prepare(`INSERT INTO sediment_entries (id, topic_id, text, origin, state, quote_thread_id, quote_message_id, quote_original, quote_fragments, offer_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'unverified', ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, topicId, text, input.origin, input.quote?.threadId ?? null, input.quote?.messageId ?? null, input.quote?.original ?? null,
-        JSON.stringify(fragments), now, now)
+        JSON.stringify(fragments), offerId, now, now)
     this.link(topicId, id, input.blocks ?? [])
     return this.get(topicId, id)
   }
@@ -229,7 +229,7 @@ export class SedimentStore {
         quote: { threadId: pending.threadId, messageId: pending.messageId, original: pending.original }, blocks: extra }
       const finalText = entryText(input.text)
       const kept = this.validateQuote(topicId, input, finalText)
-      const created = this.insert(topicId, input, finalText, kept)
+      const created = this.insert(topicId, input, finalText, kept, offerId)
       // S14: fragments of the offer still deleted in the final text count as kept, restored ones as restored (matched by span;
       // duplicates of the same text cancel out, leaving the counts unaffected)
       const stillDeleted = new Set(kept.map(fragment => `${fragment.start}:${fragment.end}`))

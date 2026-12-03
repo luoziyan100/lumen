@@ -1,6 +1,7 @@
 /**
  * [INPUT]: the full application Controller and the model HTTP fixture
  * [OUTPUT]: the main agent's actual system prompt carries the full drawing contract (closed nodes first/branching/subgraph-end/sequence/scale/semantic classes, no colors) and the board-scratch-paper beliefs plus the board and sediment tools (2026-11-19 co-drawn canvas: the AI judges what to draw, erasing the user's strokes is explained and restorable, the retired block rules are gone; delete tics only), the reading belief (short answers about one sentence, no board unless asked, no quizzing, quotes are not the user's words) and reading_write titles without ordinals, the reading_patch line (read the block with reading_view({ itemId, blockId }) first; whole-section changes stay with reading_write); the widget beliefs (one core mechanism, own section after section 1, guess first / look directly) stay while how to write a widget is only 「先调 reading_widget_guide」; the half-step belief (L2: one concrete unknown in the material, no menu questions) and the reading_step tool name (L3); the concept-map belief (L2: register after each section, reuse first, findings ride on mentions, nothing before section 1) and the concept_view/concept_write lines (L3); the visual belief (L2, ≤400 characters: only when the user asks, guide first, one through-line picture, guess before reveal, hands change data or mechanism, numbers sourced, look at each version's screenshot) and the visual_guide/visual_write/visual_look lines (L3); the persona always says 「用户」
+ *           the `/takeaway` belief (L2, one paragraph of at most 300 characters right after the sediment belief: judge by evidence, one or two steps when not ready and go on without a second /takeaway, one anchor question and factual errors only when ready, quote the final words back) and the sediment_quote line saying it works without a board (L3)
  * [POS]: a mirror regression of the drawing rules and the UI host's color decisions (ui-client mermaidTheme); the rules only persuade — rendering still has its own guardrails
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -83,4 +84,16 @@ test('白板段按共画的草稿纸写：AI 判断画什么、擦了要说明�
     assert.ok(RESEARCH_PERSONA.includes(belief), belief)
   }
   for (const retired of ['board_supersede', '一块只讲一件事', '白板满了', '容量', 'baseRev', 'blockIds']) assert.ok(!RESEARCH_PERSONA.includes(retired), retired)
+})
+
+test('/takeaway 的信念（2026-12-03）：判断看证据、没到给一两步且做完接着走、到了只问一句锚点只挑事实错误、定稿后递回；新增一段不超过 300 字；sediment_quote 没有白板也能用', () => {
+  const paragraph = RESEARCH_PERSONA.split('\n').find(line => line.startsWith('用户发 /takeaway'))
+  assert.ok(paragraph, 'the /takeaway paragraph sits in L2')
+  assert.ok(paragraph.length <= 300, `${paragraph.length} characters`)
+  assert.ok(RESEARCH_PERSONA.indexOf(paragraph) > RESEARCH_PERSONA.indexOf('沉淀是用户自己的话，字只能是用户的'), 'right after the sediment belief')
+  assert.ok(RESEARCH_PERSONA.indexOf(paragraph) < RESEARCH_PERSONA.indexOf('# 你的工作台'), 'a belief, not a tool line')
+  for (const belief of ['是请你判断现在能不能沉淀', '能先说出一个输入会发生什么', '去掉某一部分会坏在哪', '用自己的话把它讲准', '「觉得懂了」「你讲过了」都不算', '给一两步具体能做的事', '不必等第二次 /takeaway', '问一句锚点问题', '只挑事实错误，不润色、不替写、不给范句', '用 sediment_quote 把那句原话递回去']) {
+    assert.ok(paragraph.includes(belief), belief)
+  }
+  assert.ok(RESEARCH_PERSONA.includes('- sediment_quote({ text, elementIds? })：') && RESEARCH_PERSONA.includes('没有白板也能用，那时不给 elementIds'), 'the L3 line says it works without a board')
 })

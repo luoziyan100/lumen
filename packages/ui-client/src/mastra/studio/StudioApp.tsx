@@ -1,5 +1,5 @@
 /**
- * [INPUT]: components/Tips (the app's one tooltip layer, mounted once here), the service connection, topic/session/board/material/reading data hooks, the one conversation feed (useSessionFeed, read through useFeedSelect), the sprite and reader, settings (specialists pane included), the appearance subscription (it also provides the desk-object kit and sound switch to every DeskObject, and the header speaker flips the switch; deskKit from objects/registry, SoundOnIcon/SoundOffIcon from components/icons), the newest takeaway (useSediment.newestTakeaway), the concept map (ConceptMap over useConcepts, refreshed by completed concept_write calls through toolSignal)
+ * [INPUT]: components/Tips (the app's one tooltip layer, mounted once here), the service connection, topic/session/board/material/reading data hooks, the one conversation feed (useSessionFeed, read through useFeedSelect), the sprite and reader, settings (specialists pane included), the appearance subscription (it also provides the desk-object kit and sound switch to every DeskObject, and the header speaker flips the switch; deskKit from objects/registry, SoundOnIcon/SoundOffIcon from components/icons), the newest takeaway (useSediment.newestTakeaway; the one sediment state also refreshes on completed sediment_quote calls through toolSignal and draws the conversation's quote cards through QuoteCardRow, lent to the sprite as renderQuote), the concept map (ConceptMap over useConcepts, refreshed by completed concept_write calls through toolSignal)
  * [OUTPUT]: StudioApp: the new shell — the prototype v7 skeleton: rounded panels with 8px gaps over the canvas (topics left, center, materials right, docked sprite), every panel's
  *           first row on one 50px header line; the center header holds the centered view navigation (icon + text, icons alone when narrow; the topic name goes to aria-label and
  *           the window title) and, in the music kit only, a speaker button at its right end before the right pane's reopen button (aria-pressed; the same instrumentSounds
@@ -45,7 +45,8 @@ import { useUsage } from './usage'
 import { messageRole } from '../data/feed.ts'
 import { useReading, useTopicAsks } from './useReading'
 import { Sprite, useSessions, type SpriteBox } from './Sprite'
-import { Takeaways } from './Takeaways'
+import { QuoteCardRow, Takeaways } from './Takeaways'
+import type { QuoteCard } from '../views/conversation/process/project.ts'
 import { TopicPanel, useTopics } from './TopicPanel'
 import { useBoard } from './useBoard'
 import { DeskKitProvider, DeskObject } from './objects/DeskObject'
@@ -60,6 +61,7 @@ import './studio.css'
 
 const LATER_OBJECTS: Partial<Record<View, DeskSlot>> = { all: 'all' }
 const CONCEPT_WRITES = new Set(['concept_write'])
+const QUOTES = new Set(['sediment_quote'])
 
 const TOPIC_KEY = 'lumen.studio.topic'
 
@@ -86,9 +88,11 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const board = useBoard(api, topic?.id ?? null, `${signal.done}|${revision}`, live)
   const materials = useMaterials(api, topic?.id ?? null, `${signal.done}|${revision}`)
   // Deleted evidence links depend on board state: refetch whenever the board view changes version (a write, a sheet delete, another selection)
-  const sediment = useSediment(api, topic?.id ?? null, `${signal.done}|${revision}|${board.scene?.sheet.id ?? ''}|${board.scene?.sheet.updatedAt ?? ''}`)
   // ---- The one conversation subscription: the sprite renders its full view; the shell selects only the values it shows, so a streamed token re-renders the sprite, not the workbench ----
   const feed = useSessionFeed(api, identity)
+  const quoted = useFeedSelect(feed, view => toolSignal(view.messages, QUOTES))
+  const sediment = useSediment(api, topic?.id ?? null, `${signal.done}|${revision}|${quoted}|${board.scene?.sheet.id ?? ''}|${board.scene?.sheet.updatedAt ?? ''}`)
+  const renderQuote = useCallback((card: QuoteCard) => <QuoteCardRow card={card} sediment={sediment} />, [sediment])
   const written = useFeedSelect(feed, view => readingSignal(view.messages))
   const latestWrite = useFeedSelect(feed, view => latestReadingWrite(view.messages), (a, b) => a?.callId === b?.callId && a?.itemId === b?.itemId)
   const isRunning = useFeedSelect(feed, view => !!view.display?.isRunning)
@@ -321,7 +325,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
       onOpen={item => openMaterial(item)} onChanged={materials.refresh}
       readings={readings.items.map(reading => reading.itemId)} readingBusy={busyFor(null)} onReading={writeReading} visuals={visuals.items.map(visual => visual.itemId)} onVisual={makeVisual} />}
     {topic && <Sprite api={api} topic={topic} identity={identity} feed={feed} sessions={sessions} onSessions={editSessions} onIdentity={setIdentity} onActivity={activity}
-      onOpenFile={target => setReading({ target })} onFocusBlock={onFocusBlock} onBoard={onBoard} onSettings={() => setSettingsOpen(true)} onDocked={setDocked} onFigure={setFigure} onShown={setChatShown} reveal={reveal} summon={summon} />}
+      onOpenFile={target => setReading({ target })} onFocusBlock={onFocusBlock} onBoard={onBoard} renderQuote={renderQuote} onSettings={() => setSettingsOpen(true)} onDocked={setDocked} onFigure={setFigure} onShown={setChatShown} reveal={reveal} summon={summon} />}
     {settingsOpen && <Settings api={api} appearance={appearance} onClose={() => setSettingsOpen(false)} />}
   </main></DeskKitProvider></ExternalLinkGate>
 }

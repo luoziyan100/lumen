@@ -1,8 +1,9 @@
 /**
- * [INPUT]: useSediment's entries and offers, i18n, the trusted jump callback (evidence chip → its board; links to retired blocks show their title only), the takeaways slot's DeskObject
+ * [INPUT]: useSediment's entries, offers and loadedAt, the conversation's QuoteCard type, i18n, the trusted jump callback (evidence chip → its board; links to retired blocks show their title only), the takeaways slot's DeskObject
  * [OUTPUT]: Takeaways: the S8 view — entries newest first (dashed frame + Unverified, the quoted marker expands the original, evidence chips jump, report the deleted board, or — pointing at an old block retired with the canvas — show the title only),
  *           inline edit, delete asks once; with no entry and no offer, the flower press alone, centred (no text, no 「写一条沉淀」; an entry brings the button back); OfferRow renders an offer (deleted fragments struck in the original, click restores / re-deletes, Keep/Dismiss,
- *           the original expandable); TakeawayComposer is the one input (Enter keeps, Esc cancels)
+ *           the original expandable); TakeawayComposer is the one input (Enter keeps, Esc cancels); QuoteCardRow is the conversation's quote card (projected from a sediment_quote call by views/conversation/process/project.ts):
+ *           the same OfferRow while its offer is pending, 「已留下」 or 「不要了」 after, by quoteState over the one useSediment state, so a click in either place shows in both
  * [POS]: the center Takeaways view; the text passes only through the user's hand (R13), and the final wording before an offer's confirm is assembled here for the service's re-check (S9)
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,6 +14,7 @@ import { useT } from '../../i18n/index.ts'
 import { SettledViewIcon } from '../../components/icons'
 import type { SedimentState } from './useSediment'
 import { DeskObject } from './objects/DeskObject'
+import type { QuoteCard } from '../views/conversation/process/project.ts'
 
 
 /** Strike state of an offer: fragment index → still deleted? */
@@ -59,6 +61,35 @@ export function OfferRow({ offer, onKeep, onDismiss }: { offer: SedimentOffer; o
     </div>
     {expanded && <blockquote className="sediment-quote sediment-quote-original">{offer.original}</blockquote>}
   </div>
+}
+
+export type QuoteState = { kind: 'pending'; offer: SedimentOffer } | { kind: 'kept'; entry: SedimentEntry } | { kind: 'gone' } | { kind: 'waiting' }
+
+/** A conversation quote card read from the service: pending while its offer is listed, kept once an entry carries its offerId (the confirm stamps it), gone once a load newer than `since` (the call's completion) finds neither, waiting before that. */
+export function quoteState(card: Pick<QuoteCard, 'offerId'>, sediment: Pick<SedimentState, 'items' | 'offers' | 'loadedAt'>, since: number): QuoteState {
+  const offer = card.offerId ? sediment.offers.find(item => item.id === card.offerId) : undefined
+  if (offer) return { kind: 'pending', offer }
+  const entry = card.offerId ? sediment.items.find(item => item.offerId === card.offerId) : undefined
+  if (entry) return { kind: 'kept', entry }
+  return sediment.loadedAt > since ? { kind: 'gone' } : { kind: 'waiting' }
+}
+
+/** The quote card in the conversation: the same OfferRow while pending, then a settled line that takes no click; a failed call shows one line in the board card's failure style. */
+export function QuoteCardRow({ card, sediment }: { card: QuoteCard; sediment: SedimentState }) {
+  const studio = useT().studio, S = studio.sediment
+  const since = useRef(card.status === 'completed' ? 0 : Number.POSITIVE_INFINITY), [tried, setTried] = useState(false)
+  if (card.status === 'completed' && since.current === Number.POSITIVE_INFINITY) since.current = Date.now()
+  if (card.status === 'running') return <div className="board-card board-card-running" data-testid="quote-card" data-state="running"><span><span className="board-card-verb">{S.quoting}</span></span></div>
+  if (card.status !== 'completed') return <div className="board-card board-card-failed" data-testid="quote-card" data-state="failed"><span><span className="board-card-verb">{S.quoteFailed}</span>{card.error && <span className="board-card-error">{studio.card.error(card.error)}</span>}</span></div>
+  const state = quoteState(card, sediment, since.current)
+  if (state.kind === 'pending') return <div className="quote-card" data-testid="quote-card" data-state="pending">
+    <OfferRow key={state.offer.id} offer={state.offer} onKeep={async text => { setTried(!await sediment.confirm(state.offer.id, text)) }} onDismiss={() => { setTried(false); void sediment.dismiss(state.offer.id) }} />
+    {tried && sediment.error && <p className="mw-error sediment-error" role="alert">{sediment.revConflict ? S.linkStale : sediment.error}</p>}
+  </div>
+  return <div className="quote-card" data-testid="quote-card" data-state={state.kind}><div className="sediment-offer is-settled">
+    <blockquote className="sediment-quote">{state.kind === 'kept' ? state.entry.text : card.text}</blockquote>
+    {state.kind !== 'waiting' && <div className="sediment-offer-actions"><span className="sediment-offer-state">{state.kind === 'kept' ? S.offerKept : S.offerGone}</span></div>}
+  </div></div>
 }
 
 /** The one input of S9: a single line + Enter keeps, Esc cancels; AI text is never pre-filled. A failure (a rev conflict included) never clears it — your typed words are yours. */

@@ -7,7 +7,7 @@
  *           as the right column. The open header shows the same face; collapsed it still watches the text stream, and opening reuses the same subscription. It switches this topic's
  *           conversations (each row has the shared 「⋯」 menu, RowActions: rename, copy ID, archive, delete; the open one that leaves hands over to the next, else to a new conversation; on delete it hands over first and back on a refusal),
  *           starts a new one only from the header's ＋ (disabled while the topic is busy; the list has no 新对话 button), and opens the specialist list and diagnostics; anchor, size and shape live in localStorage
- *           (sprite-place); it reports the figure's box (onFigure) so the Reading view keeps text clear of it, and whether the conversation is open (onShown); a new summon value opens it (the concept panel's user quote); reveal goes to the
+ *           (sprite-place); it passes StudioApp's quote-card renderer (renderQuote) into the Conversation; it reports the figure's box (onFigure) so the Reading view keeps text clear of it, and whether the conversation is open (onShown); a new summon value opens it (the concept panel's user quote); reveal goes to the
  *           Conversation (leaving the list or diagnostics first) so the Reading view can point at a question. useSessions: the topic's conversation list, polled every 3s, with `edit` for changes shown before the poll
  * [POS]: the in-app sprite, the only form since the desktop sprite left with the Tauri shell (recoverable from main@6f4f8df). The conversation stepped back into a sprite: the board is
  *        the topic's shared draft and the conversation is only the record of talk. Messages, approvals and questions still go through the native Conversation; the subscription
@@ -15,7 +15,7 @@
  *        re-renders the sprite and not the workbench
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@cloudflare/kumo/components/button'
 import { BackIcon, CloseIcon, PanelIcon, PlusIcon } from '../../components/icons'
 import { errorText, useT } from '../../i18n/index.ts'
@@ -24,6 +24,7 @@ import { useFeedView } from '../data/useSession.ts'
 import type { SessionFeed } from '../data/feed.ts'
 import type { FileTarget } from '../data/file-links'
 import { Conversation, type BoardSignal, type Reveal } from '../views/Conversation'
+import type { QuoteCard } from '../views/conversation/process/project.ts'
 import { Welcome } from '../views/conversation/welcome/Welcome'
 import { Specialists } from '../views/conversation/Specialists'
 import { Diagnostics } from '../diagnostics/Diagnostics'
@@ -62,7 +63,7 @@ export function useSessions(api: LumenApi, topicId: string | null, signal: numbe
 /** Where the figure sits in the viewport, so content can keep its text out from under it */
 export interface SpriteBox { left: number; top: number; right: number; bottom: number }
 
-export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIdentity, onActivity, onOpenFile, onFocusBlock, onBoard, onSettings, onDocked, onFigure, onShown, reveal, summon = 0 }: {
+export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIdentity, onActivity, onOpenFile, onFocusBlock, onBoard, renderQuote, onSettings, onDocked, onFigure, onShown, reveal, summon = 0 }: {
   api: LumenApi
   topic: Topic
   identity: Identity | null
@@ -76,6 +77,8 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
   onOpenFile: (target: FileTarget) => void
   onFocusBlock: (blockId: string) => void
   onBoard: (signal: BoardSignal) => void
+  /** The quote card's renderer, lent by StudioApp with the one sediment state */
+  renderQuote?: (card: QuoteCard) => ReactNode
   onSettings: () => void
   /** When docked, the shell yields the right side */
   onDocked?: (docked: boolean) => void
@@ -179,7 +182,7 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
         <Button variant="ghost" onClick={() => setDiagnostics(true)}>{S.sprite.diagnostics}</Button>
       </div>}
     </div>
-      : identity ? <Conversation key={`${identity.topicId}:${identity.taskId}`} api={api} identity={identity} onActivity={onActivity} onSettings={onSettings} onOpenFile={onOpenFile} onFocusBlock={onFocusBlock} onBoard={onBoard} session={session} reveal={reveal} />
+      : identity ? <Conversation key={`${identity.topicId}:${identity.taskId}`} api={api} identity={identity} onActivity={onActivity} onSettings={onSettings} onOpenFile={onOpenFile} onFocusBlock={onFocusBlock} onBoard={onBoard} renderQuote={renderQuote} session={session} reveal={reveal} />
       : busy ? null
       : <div className="sprite-welcome"><Welcome key={`${api.connection.baseUrl}:${topic.id}`} api={api} topicId={topic.id} onSettings={onSettings} onSession={next => { onIdentity(next); onActivity() }} /></div>}
     {diagnostics && identity && <Diagnostics api={api} identity={identity} onClose={() => setDiagnostics(false)} />}

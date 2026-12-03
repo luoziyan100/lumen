@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Composer/Welcome/Conversation与React DOM、HTTP/Mastra 服务及确定性模型响应
- * [OUTPUT]: 新对话入口/恢复旧空选择的延迟建会话、历史切换草稿保留、提交竞赛、斜杠技能与会话轮询时序的行为证据
+ * [OUTPUT]: 新对话入口/恢复旧空选择的延迟建会话、历史切换草稿保留、提交竞赛、斜杠技能（`/` 时顶部固定 takeaway 一行，过滤到技能名时退场）与会话轮询时序的行为证据
  * [POS]: 组件级 Mastra 客户端回归；控制上传/提交与轮询网络时序，实际组件和服务处理消息；不宣称覆盖 WebKit
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -175,8 +175,9 @@ test('CT-MASTRA-COMPOSER-005: 斜杠过滤、上下键和回车只激活技能�
       path: `${name}/SKILL.md`, file: new File([`---\nname: ${name}\ndescription: ${name} 研究技能\n---\n${name} 的研究步骤`], 'SKILL.md'),
     }])
     await env.select(env.a); await env.text('/')
-    await until(() => document.querySelectorAll('[role=option]').length === 2, '斜杠未显示当前技能')
-    await env.key('ArrowDown'); await env.key('Enter')
+    await until(() => document.querySelectorAll('[role=option]').length === 3, '斜杠未显示当前技能')
+    assert.ok(document.querySelector('[role=option]')!.classList.contains('skill-slash-takeaway'), 'takeaway 固定在技能上方')
+    await env.key('ArrowDown'); await env.key('ArrowDown'); await env.key('Enter')
     await until(() => env.element.querySelector('textarea')!.value.includes('beta 的研究步骤'), '键盘选择未激活指定技能')
     assert.equal(env.requests.filter(item => item.method === 'POST' && item.url.pathname.endsWith('/messages')).length, 0)
     await env.text('/alpha')
