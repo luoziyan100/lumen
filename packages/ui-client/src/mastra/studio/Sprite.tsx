@@ -4,7 +4,8 @@
  * [OUTPUT]: Sprite: the conversation sprite. Collapsed it is the 60×92px full-body miniature (the topic's and conversation's running, waiting and speaking fold into one state of
  *           idle/running/waiting/speaking; motion and glow follow it, and the state is in aria-label); it can be dragged anywhere in the window and stays where dropped. Opening grows
  *           the window softly from the figure's centre and closing shrinks it back (useSpriteMove); the window keeps to the figure's side and the title bar drags the anchor, or it docks
- *           as the right column. The open header shows the same face; collapsed it still watches the text stream, and opening reuses the same subscription. It switches this topic's
+ *           as the right column. Its width changes by hand (useSpriteResize, 2026-12-06): docked, a splitter left of the column (its own grid item, since .sprite clips overflow) reports the chosen width through onDocked;
+ *           floating, the window's far vertical and horizontal edges and their corner (the corner it grew from stays put) are 6px handles inside it. The open header shows the same face; collapsed it still watches the text stream, and opening reuses the same subscription. It switches this topic's
  *           conversations (each row has the shared 「⋯」 menu, RowActions: rename, copy ID, archive, delete; the open one that leaves hands over to the next, else to a new conversation; on delete it hands over first and back on a refusal),
  *           starts a new one only from the header's ＋ (disabled while the topic is busy; the list has no 新对话 button), and opens the specialist list and diagnostics; anchor, size and shape live in localStorage
  *           (sprite-place); it passes StudioApp's quote-card renderer (renderQuote) into the Conversation; it reports the figure's box (onFigure) so the Reading view keeps text clear of it, and whether the conversation is open (onShown); a new summon value opens it (the concept panel's user quote); reveal goes to the
@@ -33,7 +34,8 @@ import { ActionRow } from './RowActions'
 import { SpriteFigure } from './SpriteFigure'
 import { SpriteFace } from './SpriteFace'
 import { spriteState, useReducedMotion, useSpriteExpression } from './sprite-face'
-import { loadShape, saveShape, SPRITE_H, SPRITE_W, type Shape } from './sprite-place'
+import { loadShape, saveShape, MIN_H, MIN_W, SPRITE_H, SPRITE_W, type Edge, type Shape } from './sprite-place'
+import { useSpriteResize } from './useSpriteResize'
 import { useSpriteMove } from './useSpriteMove'
 import { messageText } from '../data/feed.ts'
 import { useSpeaking } from './useSpeaking'
@@ -80,8 +82,8 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
   /** The quote card's renderer, lent by StudioApp with the one sediment state */
   renderQuote?: (card: QuoteCard) => ReactNode
   onSettings: () => void
-  /** When docked, the shell yields the right side */
-  onDocked?: (docked: boolean) => void
+  /** When docked, the shell yields the right side, as wide as the chosen width (null: the layout's default) */
+  onDocked?: (docked: boolean, width: number | null) => void
   /** The figure's box (open or closed, since the anchor is the same), null when docked in its own column */
   onFigure?: (box: SpriteBox | null) => void
   onShown?: (shown: boolean) => void
@@ -105,6 +107,7 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
   const update = useCallback((patch: Partial<Shape>) => setShape(previous => { const next = { ...previous, ...patch }; saveShape(next); return next }), [])
   const reduced = useReducedMotion()
   const move = useSpriteMove(shape, update, reduced)
+  const resize = useSpriteResize(shape, update, move.frame, move.winRef, move.vw, move.vh)
   useEffect(() => { setListing(false); setDiagnostics(false); setRowError('') }, [topic.id])
   // ---- R18–R20: the row menu's actions; a refusal shows in the list's alert line ----
   async function act(work: () => Promise<unknown>) {
@@ -127,7 +130,7 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
     try { await api.deleteSession(own) } catch (error) { if (was === own.taskId) onIdentity(own); throw error }
     drop(own.taskId)
   }
-  useEffect(() => { onDocked?.(shape.open && shape.docked) }, [shape.open, shape.docked, onDocked])
+  useEffect(() => { onDocked?.(shape.open && shape.docked, shape.dockW) }, [shape.open, shape.docked, shape.dockW, onDocked])
   useEffect(() => { onShown?.(shape.open) }, [shape.open, onShown])
   useEffect(() => () => onShown?.(false), [onShown])
   useEffect(() => { if (reveal) { setListing(false); setDiagnostics(false) } }, [reveal])
@@ -152,7 +155,11 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
   if (!showWindow) return <>{orb}{null}</>
 
   const style = docked ? undefined : { left: move.frame.x, top: move.frame.y, width: move.frame.w, height: move.frame.h }
-  return <>{orb}<section ref={move.winRef} className={`sprite${docked ? ' sprite-docked studio-panel' : ' sprite-floating'}`} data-phase={docked ? 'open' : move.phase} inert={!docked && move.phase === 'closing'} style={style} aria-label={S.sprite.chat}>
+  const edge = (kind: Edge) => <div className="sprite-edge" data-edge={kind} data-h={move.frame.corner.h} data-v={move.frame.corner.v} {...(kind === 'xy' ? { 'aria-hidden': true } : {
+    role: 'separator', tabIndex: 0, 'aria-orientation': kind === 'x' ? 'vertical' as const : 'horizontal' as const, 'aria-label': kind === 'x' ? S.sprite.resizeWidth : S.sprite.resizeHeight, title: kind === 'x' ? S.sprite.resizeWidth : S.sprite.resizeHeight,
+    'aria-valuemin': kind === 'x' ? MIN_W : MIN_H, 'aria-valuenow': Math.round(kind === 'x' ? move.frame.w : move.frame.h) })} {...resize.edgeHandlers(kind)} />
+  return <>{orb}{docked && <div className="sprite-dock-splitter" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={S.sprite.resizeDock} title={S.sprite.resizeDock}
+    aria-valuemin={MIN_W} aria-valuenow={Math.round(resize.dockNow)} {...resize.dockHandlers} />}<section ref={move.winRef} className={`sprite${docked ? ' sprite-docked studio-panel' : ' sprite-floating'}`} data-phase={docked ? 'open' : move.phase} inert={!docked && move.phase === 'closing'} style={style} aria-label={S.sprite.chat}>
     <header className="studio-head sprite-head" {...move.headHandlers}>
       <SpriteFace state={state} expression={expression} className="sprite-face-head" />
       <button type="button" className="sprite-title" aria-expanded={listing} onClick={() => setListing(value => !value)} title={S.sprite.conversations}>
@@ -186,5 +193,6 @@ export function Sprite({ api, topic, identity, feed, sessions, onSessions, onIde
       : busy ? null
       : <div className="sprite-welcome"><Welcome key={`${api.connection.baseUrl}:${topic.id}`} api={api} topicId={topic.id} onSettings={onSettings} onSession={next => { onIdentity(next); onActivity() }} /></div>}
     {diagnostics && identity && <Diagnostics api={api} identity={identity} onClose={() => setDiagnostics(false)} />}
+    {!docked && <>{edge('x')}{edge('y')}{edge('xy')}</>}
   </section></>
 }

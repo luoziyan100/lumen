@@ -2,7 +2,10 @@
  * [INPUT]: 视口宽高、全身缩小精灵与浮窗的像素位置、localStorage 里的旧/新 Shape、prefers-reduced-motion
  * [OUTPUT]: 精灵的唯一位置——Anchor（横向离左或离右、纵向离上或离下，取松手时更近的一边）与换算：orbPoint / anchorAt（夹进视口 8px）、
  *           windowAt（按头像象限决定浮窗往哪长，放不下夹回）、anchorOfWindow（拖浮窗带着锚点走）、nudge（Alt+方向键 16px）、isDrag（4px 阈值）；
- *           parseShape（旧 x/y/w/h 迁移、缺字段或非法时回默认）与 load/saveShape；spriteMotion（展开/收起关键帧与时长，减弱动效只淡入淡出）、originOf
+ *           parseShape（旧 x/y/w/h 迁移、缺字段或非法时回默认）与 load/saveShape；spriteMotion（展开/收起关键帧与时长，减弱动效只淡入淡出）、originOf；
+ *           改大小（2026-12-06）：MIN_W 320 / MIN_H 360 浮窗与停靠列共用；dockW 是停靠列选定的宽，null 用布局默认（380，≤1100px 为 340），显示由 CSS clamp 夹取；
+ *           dockRange（下限 320，上限把中间区域压到 CENTER_MIN 420 为止，即原文下限，见 Panes；上限低于下限只剩下限）；
+ *           resizeWindow（浮窗长出来的角钉住，只动远离头像的竖边 x / 横边 y / 两者 xy，守下限且整窗留在视口 8px 内）；RESIZE_STEP 16 是方向键一步
  * [POS]: Sprite 的纯函数层，不碰 DOM；存相对边距而不是绝对坐标，窗口缩小时只在显示时夹取，放大后回到原来的相对位置
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,15 +19,15 @@ export const NUDGE = 16
 export const SPRITE_KEY = 'lumen.studio.sprite'
 
 export interface Anchor { h: 'left' | 'right'; dx: number; v: 'top' | 'bottom'; dy: number }
-export interface Shape { open: boolean; docked: boolean; anchor: Anchor; w: number; h: number }
+export interface Shape { open: boolean; docked: boolean; anchor: Anchor; w: number; h: number; dockW: number | null }
 export interface Point { x: number; y: number }
 export interface Rect extends Point { w: number; h: number }
 
 /** 默认位置与上一版一致：白板区右下角、缩放条上方。
  *  右：外边距 8 + 右栏 280 + 间距 8 + 面板边 1 + 内边距 14 = 311；下：外边距 8 + 面板边 1 + 缩放条让出 60 = 69 */
 export const DEFAULT_ANCHOR: Anchor = { h: 'right', dx: 311, v: 'bottom', dy: 69 }
-export const DEFAULT_SHAPE: Shape = { open: false, docked: false, anchor: DEFAULT_ANCHOR, w: 420, h: 560 }
-const MIN_W = 320, MIN_H = 360
+export const DEFAULT_SHAPE: Shape = { open: false, docked: false, anchor: DEFAULT_ANCHOR, w: 420, h: 560, dockW: null }
+export const MIN_W = 320, MIN_H = 360, CENTER_MIN = 420, RESIZE_STEP = 16
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(value, high))
 const finite = (value: unknown, min: number): value is number => typeof value === 'number' && Number.isFinite(value) && value >= min
@@ -42,6 +45,7 @@ export function parseShape(raw: string | null): Shape {
   return {
     open: data.open === true, docked: data.docked === true, anchor,
     w: finite(data.w, MIN_W) ? data.w : DEFAULT_SHAPE.w, h: finite(data.h, MIN_H) ? data.h : DEFAULT_SHAPE.h,
+    dockW: finite(data.dockW, MIN_W) ? data.dockW : null,
   }
 }
 export function loadShape(): Shape {
@@ -109,4 +113,24 @@ export function spriteMotion(direction: 'open' | 'close', reduced: boolean): Mot
   return direction === 'open'
     ? { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', window, orb }
     : { duration: 200, easing: 'cubic-bezier(0.4, 0, 1, 1)', window: [...window].reverse(), orb: [...orb].reverse() }
+}
+
+export function dockRange(dock: number, center: number) {
+  return { min: MIN_W, max: Math.max(MIN_W, Math.round(dock + center - CENTER_MIN)) }
+}
+
+export type Edge = 'x' | 'y' | 'xy'
+export function resizeWindow(rect: Rect, corner: { h: Anchor['h']; v: Anchor['v'] }, edge: Edge, dx: number, dy: number, vw: number, vh: number): Rect {
+  let { x, y, w, h } = rect
+  if (edge !== 'y') {
+    const room = corner.h === 'left' ? vw - EDGE - rect.x : rect.x + rect.w - EDGE
+    w = clamp(rect.w + (corner.h === 'left' ? dx : -dx), Math.min(MIN_W, room), room)
+    if (corner.h === 'right') x = rect.x + rect.w - w
+  }
+  if (edge !== 'x') {
+    const room = corner.v === 'top' ? vh - EDGE - rect.y : rect.y + rect.h - EDGE
+    h = clamp(rect.h + (corner.v === 'top' ? dy : -dy), Math.min(MIN_H, room), room)
+    if (corner.v === 'bottom') y = rect.y + rect.h - h
+  }
+  return { x, y, w, h }
 }

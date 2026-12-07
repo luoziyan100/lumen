@@ -138,7 +138,8 @@ export const en = {
       needSession: 'Open a conversation first to read workspace files', copyFailed: "Couldn't copy. Save the file instead.",
     },
     sprite: {
-      open: 'Open chat (drag to move)', collapse: 'Collapse to orb', dock: 'Dock right', float: 'Float', conversations: 'Conversations in this topic',
+      open: 'Open chat (drag to move)', collapse: 'Collapse to orb', dock: 'Dock right', float: 'Float',
+      resizeDock: 'Drag to resize the chat. Double-click to reset.', resizeWidth: 'Drag to change the chat width. Double-click to reset.', resizeHeight: 'Drag to change the chat height. Double-click to reset.', conversations: 'Conversations in this topic',
       openWith: { idle: 'Open chat (drag to move)', running: 'Open chat · AI is drawing', waiting: 'Open chat · waiting for you', speaking: 'Open chat · AI is replying' },
       newConversation: 'New conversation', back: 'Back to conversation', chat: 'Chat', unread: 'Unread',
       busy: 'The AI is still working in this topic or waiting for you. Let it finish, or stop it, before you start a new conversation.',

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Sprite 的 Shape（锚点、开合、停靠、大小）与写回函数、视口尺寸、prefers-reduced-motion、sprite-place 的纯函数
- * [OUTPUT]: useSpriteMove：头像与浮窗的位置（由锚点算出）、展开阶段（closed/opening/open/closing）与 setOpen；
+ * [OUTPUT]: useSpriteMove：头像与浮窗的位置（由锚点算出）、当前视口宽高（vw/vh，交给 useSpriteResize）、展开阶段（closed/opening/open/closing）与 setOpen；
  *           头像拖动（>4px 才算拖、拖后 click 不打开且下一次按下清标记、键盘激活从不吞、pointer capture、cancel 停在最后位置、Alt+方向键 16px）、浮窗标题栏拖动（带着锚点走）；
  *           展开/收起用 Web Animations 只动 transform 与 opacity，原点在头像中心，中途反向从当前进度倒放，不叠第二层
  * [POS]: Sprite 的交互层。拖动中只用 ref 写 transform，不触发 React 重渲染；松手才写状态与 localStorage。展开的挂载走 transition，不在点击里形成长任务。没有 Element.animate（jsdom）时直接到终态
@@ -145,5 +145,5 @@ export function useSpriteMove(shape: Shape, commit: (patch: Partial<Shape>) => v
     commit({ anchor: anchorOfWindow({ ...frame, x: drag.last.x, y: drag.last.y }, vw, vh) })
   }
 
-  return { orb, frame, phase, setOpen, orbRef, winRef, orbHandlers, headHandlers }
+  return { orb, frame, vw, vh, phase, setOpen, orbRef, winRef, orbHandlers, headHandlers }
 }

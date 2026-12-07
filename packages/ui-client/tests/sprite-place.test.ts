@@ -1,12 +1,12 @@
 /**
  * [INPUT]: sprite-place 的纯函数（锚点、夹取、象限、浮窗、迁移、动画参数）
- * [OUTPUT]: M2–M5、M11、M12 的纯函数证据——最近边选择、缩小夹取/放大恢复、旧 Shape 迁移与非法回退、4px 阈值、象限决定浮窗方向并夹取、拖浮窗带着锚点走、Alt+方向键 16px 夹取、减弱动效参数
+ * [OUTPUT]: M2–M5、M11、M12 的纯函数证据，以及改大小（2026-12-06）：dockW 读取与回退、dockRange 上下限、resizeWindow 四个角只动远边且守下限与视口——最近边选择、缩小夹取/放大恢复、旧 Shape 迁移与非法回退、4px 阈值、象限决定浮窗方向并夹取、拖浮窗带着锚点走、Alt+方向键 16px 夹取、减弱动效参数
  * [POS]: 精灵位置模型的单元验收；交互（拖、点、动画倒放）在 sprite-move.test.ts，像素在浏览器断言脚本
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_ANCHOR, DEFAULT_SHAPE, EDGE, SPRITE_W, SPRITE_H, anchorAt, anchorOfWindow, isDrag, nudge, orbPoint, originOf, parseShape, spriteMotion, windowAt } from '../src/mastra/studio/sprite-place.ts'
+import { CENTER_MIN, DEFAULT_ANCHOR, DEFAULT_SHAPE, EDGE, MIN_H, MIN_W, SPRITE_W, SPRITE_H, anchorAt, anchorOfWindow, dockRange, isDrag, nudge, orbPoint, originOf, parseShape, resizeWindow, spriteMotion, windowAt } from '../src/mastra/studio/sprite-place.ts'
 
 const W = 1440, H = 900
 
@@ -37,7 +37,7 @@ test('视口缩放：缩小时只在显示时夹取，锚点不变，放大后�
 })
 
 test('迁移：旧 Shape 只有 x/y/w/h 时位置回默认、大小与开合保留；缺字段与非法字段逐项回退', () => {
-  assert.deepEqual(parseShape(JSON.stringify({ open: true, docked: false, x: 900, y: 200, w: 480, h: 600 })), { open: true, docked: false, anchor: DEFAULT_ANCHOR, w: 480, h: 600 })
+  assert.deepEqual(parseShape(JSON.stringify({ open: true, docked: false, x: 900, y: 200, w: 480, h: 600 })), { open: true, docked: false, anchor: DEFAULT_ANCHOR, w: 480, h: 600, dockW: null })
   assert.deepEqual(parseShape(null), DEFAULT_SHAPE)
   assert.deepEqual(parseShape('不是 JSON'), DEFAULT_SHAPE)
   assert.deepEqual(parseShape('[1,2]'), DEFAULT_SHAPE)
@@ -124,4 +124,34 @@ test('旧52px锚点读取后按60×92的真实尺寸定位', () => {
   const next = parseShape(JSON.stringify({ anchor: old }))
   assert.deepEqual(next.anchor, old)
   assert.deepEqual(orbPoint(next.anchor, W, H), { x: W - 40 - SPRITE_W, y: H - 30 - SPRITE_H })
+})
+
+test('停靠宽度：dockW 合法才保留，缺、非法、过小都回 null（布局默认）', () => {
+  assert.equal(parseShape(JSON.stringify({ dockW: 520 })).dockW, 520)
+  for (const dockW of [undefined, null, 'wide', 100, MIN_W - 1, Number.NaN]) assert.equal(parseShape(JSON.stringify({ dockW })).dockW, null)
+  assert.equal(parseShape(JSON.stringify({ dockW: MIN_W })).dockW, MIN_W)
+})
+
+test('停靠范围：下限 320；上限把中间压到 420 为止；中间本来就窄时只剩下限', () => {
+  assert.deepEqual(dockRange(380, 600), { min: MIN_W, max: 380 + 600 - CENTER_MIN })
+  assert.deepEqual(dockRange(380, CENTER_MIN), { min: MIN_W, max: 380 })
+  assert.deepEqual(dockRange(320, 300), { min: MIN_W, max: MIN_W })
+})
+
+test('浮窗改大小：长出来的角钉住，只动远边；守 320×360 下限与视口 8px', () => {
+  const rect = { x: 600, y: 200, w: 420, h: 560 }
+  const rb = { h: 'right' as const, v: 'bottom' as const }, lt = { h: 'left' as const, v: 'top' as const }
+  const wider = resizeWindow(rect, rb, 'x', -120, 0, W, H)
+  assert.deepEqual(wider, { x: 480, y: 200, w: 540, h: 560 }, '角在右：向左拖变宽，右边不动')
+  assert.equal(wider.x + wider.w, rect.x + rect.w)
+  assert.deepEqual(resizeWindow(rect, lt, 'x', 120, 0, W, H), { x: 600, y: 200, w: 540, h: 560 }, '角在左：向右拖变宽，左边不动')
+  assert.deepEqual(resizeWindow(rect, rb, 'y', 0, -100, W, H), { x: 600, y: 100, w: 420, h: 660 }, '角在下：向上拖变高')
+  assert.deepEqual(resizeWindow(rect, lt, 'xy', 50, 40, W, H), { x: 600, y: 200, w: 470, h: 600 }, '对角同时改宽高')
+  assert.deepEqual(resizeWindow(rect, lt, 'x', 0, 999, W, H), rect, '竖边不改高')
+  const small = resizeWindow(rect, rb, 'xy', 999, 999, W, H)
+  assert.equal(small.w, MIN_W); assert.equal(small.h, MIN_H)
+  assert.equal(small.x + small.w, rect.x + rect.w); assert.equal(small.y + small.h, rect.y + rect.h)
+  const big = resizeWindow(rect, rb, 'xy', -9999, -9999, W, H)
+  assert.equal(big.x, EDGE); assert.equal(big.y, EDGE)
+  assert.equal(resizeWindow(rect, lt, 'x', 9999, 0, W, H).w, W - EDGE - rect.x)
 })

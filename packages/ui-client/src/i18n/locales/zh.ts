@@ -133,7 +133,8 @@ export const zh: Messages = {
       needSession: '需要先打开一段对话才能读工作区文件', copyFailed: '无法复制，请改用下载。',
     },
     sprite: {
-      open: '点开对话（可拖动）', collapse: '收回成球', dock: '停靠到右侧', float: '恢复浮动', conversations: '这个主题的对话',
+      open: '点开对话（可拖动）', collapse: '收回成球', dock: '停靠到右侧', float: '恢复浮动',
+      resizeDock: '拖动调整对话宽度，双击恢复', resizeWidth: '拖动调整对话宽度，双击恢复', resizeHeight: '拖动调整对话高度，双击恢复', conversations: '这个主题的对话',
       openWith: { idle: '点开对话（可拖动）', running: '打开对话 · AI 正在画', waiting: '打开对话 · 在等你', speaking: '打开对话 · AI 正在说' },
       newConversation: '新对话', back: '回到对话', chat: '对话', unread: '未读',
       busy: 'AI 还在这个主题里运行或在等你回应——先等它画完，或者停下它，再开新对话。',

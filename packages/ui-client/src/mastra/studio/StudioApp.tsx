@@ -1,6 +1,6 @@
 /**
  * [INPUT]: components/Tips (the app's one tooltip layer, mounted once here), the service connection, topic/session/board/material/reading data hooks, the one conversation feed (useSessionFeed, read through useFeedSelect), the sprite and reader, settings (specialists pane included), the appearance subscription (it also provides the desk-object kit and sound switch to every DeskObject, and the header speaker flips the switch; deskKit from objects/registry, SoundOnIcon/SoundOffIcon from components/icons), the newest takeaway (useSediment.newestTakeaway; the one sediment state also refreshes on completed sediment_quote calls through toolSignal and draws the conversation's quote cards through QuoteCardRow, lent to the sprite as renderQuote), the concept map (ConceptMap over useConcepts, refreshed by completed concept_write calls through toolSignal)
- * [OUTPUT]: StudioApp: the new shell — the prototype v7 skeleton: rounded panels with 8px gaps over the canvas (topics left, center, materials right, docked sprite), every panel's
+ * [OUTPUT]: StudioApp: the new shell — the prototype v7 skeleton: rounded panels with 8px gaps over the canvas (topics left, center, materials right, docked sprite; the docked column's chosen width from the sprite's onDocked lands as --sprite-dock-w on main, studio.css clamps it), every panel's
  *           first row on one 50px header line; the center header holds the centered view navigation (icon + text, icons alone when narrow; the topic name goes to aria-label and
  *           the window title) and, in the music kit only, a speaker button at its right end before the right pane's reopen button (aria-pressed; the same instrumentSounds
  *           preference as Settings, so either changes both), and in split view the reader header shares the board header's line; the sprite positions itself on the whole window (no longer inside the board area);
@@ -80,7 +80,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const [signal, setSignal] = useState<BoardSignal>({ drawing: null, done: '' })
   const [focus, setFocus] = useState<{ elementId: string; nonce: number } | null>(null)
   const [reading, setReading] = useState<{ target: FileTarget; title?: string } | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false), [docked, setDocked] = useState(false), [figure, setFigure] = useState<SpriteBox | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false), [dock, setDock] = useState<{ docked: boolean; width: number | null }>({ docked: false, width: null }), [figure, setFigure] = useState<SpriteBox | null>(null)
   const [chatShown, setChatShown] = useState(false), [reveal, setReveal] = useState<Reveal | null>(null), [summon, setSummon] = useState(0)
   const [full, setFull] = useState(false), [center, setCenter] = useState<HTMLElement | null>(null)
   const panes = usePanes()
@@ -203,6 +203,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
   }, [panes.left, panes.right])
 
   const onBoard = useCallback((next: BoardSignal) => setSignal(previous => previous.drawing === next.drawing && previous.done === next.done ? previous : next), [])
+  const onDocked = useCallback((docked: boolean, width: number | null) => setDock(previous => previous.docked === docked && previous.width === width ? previous : { docked, width }), [])
   const onFocusBlock = useCallback((elementId: string) => { setView('board'); setFocus({ elementId, nonce: Date.now() }) }, [])
   // ---- Opening from a material or a source chip always enters split view ----
   const openMaterial = (item: TopicMaterial, page?: number) => { setFull(false); setReading({ target: { scope: 'library', path: item.id, ...(page ? { page } : {}) }, title: item.title }) }
@@ -289,7 +290,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
   const soundToggle = deskKit(appearance.state.deskObjects) === 'music' && <button type="button" className="icon-btn head-sound" aria-pressed={sounds}
     title={sounds ? S.sounds.off : S.sounds.on} onClick={() => appearance.setAppearance({ instrumentSounds: !sounds })}>{sounds ? <SoundOnIcon /> : <SoundOffIcon />}</button>
 
-  return <ExternalLinkGate><DeskKitProvider kit={appearance.state.deskObjects} sounds={appearance.state.instrumentSounds}><Tips /><main className={`app studio${docked ? ' studio-docked' : ''}${topic ? '' : ' studio-no-topic'}${panes.left ? ' studio-left-collapsed' : ''}${panes.right ? ' studio-right-collapsed' : ''}`}>
+  return <ExternalLinkGate><DeskKitProvider kit={appearance.state.deskObjects} sounds={appearance.state.instrumentSounds}><Tips /><main style={dock.docked && dock.width ? { '--sprite-dock-w': `${dock.width}px` } as CSSProperties : undefined} className={`app studio${dock.docked ? ' studio-docked' : ''}${topic ? '' : ' studio-no-topic'}${panes.left ? ' studio-left-collapsed' : ''}${panes.right ? ' studio-right-collapsed' : ''}`}>
     <TopicPanel api={api} topics={topics} error={topicsError} selected={topic?.id ?? null} takeaway={newestTakeaway(sediment.items, topic?.id ?? null)} collapsed={panes.left} onToggle={() => flip('left')} onSelect={setTopicId} onEdit={editTopics}
       onCreated={next => { created.current = next.id; setTopicId(next.id); activity() }} onSettings={() => setSettingsOpen(true)} />
     <section ref={setCenter} className={`studio-panel studio-center${split ? full ? ' studio-full' : ' studio-split' : ''}`} aria-label={topic?.title}
@@ -325,7 +326,7 @@ export function StudioApp({ connection }: { connection: Connection }) {
       onOpen={item => openMaterial(item)} onChanged={materials.refresh}
       readings={readings.items.map(reading => reading.itemId)} readingBusy={busyFor(null)} onReading={writeReading} visuals={visuals.items.map(visual => visual.itemId)} onVisual={makeVisual} />}
     {topic && <Sprite api={api} topic={topic} identity={identity} feed={feed} sessions={sessions} onSessions={editSessions} onIdentity={setIdentity} onActivity={activity}
-      onOpenFile={target => setReading({ target })} onFocusBlock={onFocusBlock} onBoard={onBoard} renderQuote={renderQuote} onSettings={() => setSettingsOpen(true)} onDocked={setDocked} onFigure={setFigure} onShown={setChatShown} reveal={reveal} summon={summon} />}
+      onOpenFile={target => setReading({ target })} onFocusBlock={onFocusBlock} onBoard={onBoard} renderQuote={renderQuote} onSettings={() => setSettingsOpen(true)} onDocked={onDocked} onFigure={setFigure} onShown={setChatShown} reveal={reveal} summon={summon} />}
     {settingsOpen && <Settings api={api} appearance={appearance} onClose={() => setSettingsOpen(false)} />}
   </main></DeskKitProvider></ExternalLinkGate>
 }

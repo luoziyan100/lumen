@@ -23,7 +23,9 @@
 
 /* ---- Shell: rounded panels over the canvas (G1) ---- */
 .app.studio { display: grid; grid-template-columns: var(--st-left-w) minmax(0, 1fr) var(--st-right-w); grid-template-rows: minmax(0, 1fr); gap: 8px; padding: 8px; box-sizing: border-box; height: 100vh; font-size: var(--st-body); transition: grid-template-columns var(--dur-base) var(--ease-out); }
-.app.studio.studio-docked { grid-template-columns: var(--st-left-w) minmax(0, 1fr) var(--st-right-w) var(--sprite-dock-w, 380px); }
+.app.studio.studio-docked { --dock-beside: var(--st-right-w); --dock-col: clamp(320px, var(--sprite-dock-w, 380px), calc(100vw - 40px - 420px - var(--st-left-w) - var(--dock-beside))); grid-template-columns: var(--st-left-w) minmax(0, 1fr) var(--st-right-w) var(--dock-col); }
+.app.studio.is-resizing { transition: none; user-select: none; cursor: col-resize; }
+.app.studio.is-resizing iframe { pointer-events: none; }
 .app.studio.studio-no-topic { grid-template-columns: var(--st-left-w) minmax(0, 1fr); }
 /* Collapsed (K1–K5): width 0, no border; the center absorbs that gap and the outer margin stays 8px. Hiding waits for the transition and inert blocks focus */
 .app.studio.studio-left-collapsed { --st-left-w: 0px; }
@@ -233,6 +235,20 @@ button.source-chip:hover { color: var(--accent-ink); border-color: var(--accent-
 /* The floating window grows from the avatar's center (useSpriteMove writes transform-origin); animation touches transform and opacity only */
 .sprite-floating { position: fixed; border-radius: var(--radius-lg); box-shadow: var(--shadow-3); will-change: transform, opacity; }
 .sprite-docked { position: relative; grid-column: 4; grid-row: 1; }
+/* The docked column's splitter is its own grid item over column 4's start, pushed into the 8px gap (.sprite clips overflow); the floating window's far edges sit inside it, 6px */
+.sprite-dock-splitter { position: relative; z-index: calc(var(--st-z-sprite) + 1); grid-column: 4; grid-row: 1; justify-self: start; width: 8px; margin-left: -8px; cursor: col-resize; touch-action: none; outline: none; }
+.sprite-dock-splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3.5px; width: 1px; background: transparent; transition: background var(--dur-fast) var(--ease-out); }
+.sprite-dock-splitter:hover::after, .sprite-dock-splitter:focus-visible::after, .is-resizing > .sprite-dock-splitter::after { background: var(--accent); }
+.sprite-edge { position: absolute; z-index: 3; touch-action: none; outline: none; }
+.sprite-edge[data-edge='x'] { top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.sprite-edge[data-edge='y'] { left: 0; right: 0; height: 6px; cursor: ns-resize; }
+.sprite-edge[data-edge='xy'] { width: 14px; height: 14px; z-index: 4; cursor: nesw-resize; }
+.sprite-edge[data-edge='xy'][data-h='left'][data-v='top'], .sprite-edge[data-edge='xy'][data-h='right'][data-v='bottom'] { cursor: nwse-resize; }
+.sprite-edge[data-h='left']:not([data-edge='y']) { right: 0; }
+.sprite-edge[data-h='right']:not([data-edge='y']) { left: 0; }
+.sprite-edge[data-v='top']:not([data-edge='x']) { bottom: 0; }
+.sprite-edge[data-v='bottom']:not([data-edge='x']) { top: 0; }
+.sprite-edge:focus-visible { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .sprite-head { cursor: move; user-select: none; padding-left: var(--st-inset); }
 .sprite-docked .sprite-head { cursor: default; }
 .sprite-title { flex: 1; min-width: 0; height: var(--st-control); display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text); font: 600 var(--st-title) var(--font-sans); cursor: pointer; padding: 0 8px; border-radius: 8px; }
@@ -322,7 +338,7 @@ button.sediment-chip:hover { color: var(--accent-ink); border-color: var(--accen
 
 @media (max-width: 1100px) {
   .studio { --st-left-w: 200px; --st-right-w: 240px; }
-  .app.studio.studio-docked { grid-template-columns: var(--st-left-w) minmax(0, 1fr) 0 var(--sprite-dock-w, 340px); }
+  .app.studio.studio-docked { --dock-beside: 0px; --dock-col: clamp(320px, var(--sprite-dock-w, 340px), calc(100vw - 40px - 420px - var(--st-left-w))); grid-template-columns: var(--st-left-w) minmax(0, 1fr) 0 var(--dock-col); }
   .app.studio.studio-docked .studio-materials { display: none; }
 }
 
