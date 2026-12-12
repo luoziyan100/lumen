@@ -5,11 +5,12 @@
  *           esbuild: a pointer that stays 100 ms sets data-hover (as IsoObject does), and each host reports { hover, open, typing } to motionMusic. window.__music exposes those
  *           modules (with Sampler, MUSIC_SCORES, partsOf, partCues) for the audio evidence and checks. The recordings are fetched relative to the served source tree, so open the page
  *           through music-serve.mts, not as a file.
- *           Query: ?only=<slot> shows one object; ?center centres the row in the window; ?open opens every object; ?typing sets is-typing on every host; ?dark switches tokens and canvas to the dark skin;
+ *           Query: ?only=<slot> shows one object; ?center centres the row in the window; ?open opens every object; ?typing sets is-typing on every host; ?dark switches tokens, color-scheme and canvas to the dark skin;
  *           ?w=<px> overrides the host width; ?sound starts with the switch on
  * [POS]: the music set's design page (contract step 2) and listening page, not shipped (scripts/ is outside the bundle); music-shots.mts and music-audio.mts drive it. Regenerate after changing an object:
  *        node --experimental-strip-types scripts/objects/music-page.mts
- * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { writeFileSync } from 'node:fs'
 import { buildSync } from 'esbuild'
@@ -35,7 +36,7 @@ const page = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Music objects · Lumen</title>
 <style>
 body { margin: 0; padding: 24px; background: #F3EFE7; font: 13px -apple-system, "PingFang SC", sans-serif; --text: #292720; --surface-base: #F8F5EE; color: var(--text); }
-body.dark { background: #0f1115; --text: #E8EAEE; --surface-base: #14161C; }
+body.dark { color-scheme: dark; background: #0f1115; --text: #E8EAEE; --surface-base: #14161C; }
 .row { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; width: 1340px; }
 .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .iso-host { position: relative; cursor: pointer; user-select: none; }

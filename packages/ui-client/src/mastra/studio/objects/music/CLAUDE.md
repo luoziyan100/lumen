@@ -2,7 +2,7 @@
 > L2 | Parent: ../CLAUDE.md
 
 The second desk-object kit. Each object fills the same slot and viewBox as its instrument counterpart, so the hosts and the layout do not change.
-The drawing is ink on paper only: ink is `var(--text)` and paper is `var(--surface-base)`, so a dark skin draws light lines on a dark ground.
+图线取自 `--text`，底色取自 `--surface-base`。留声机用 `--warning` 调出黄铜与木色。
 Volume comes from hatching and engraved ticks. The only soft fill is the ground shadow. Line weights have four steps: `w0` .25, `w1` .6, `w2` 1.2 and `w3` 2.
 Notes are paths, never glyphs. They rise only in the object's own blank space and fade out inside the frame.
 Motion runs only on the confirmed hover (`data-hover`, set by IsoObject after the pointer stays 100 ms), `data-open` (click) or `is-typing`. Reduced motion stops all of it.
@@ -24,14 +24,10 @@ Sound follows the running animation, never a separate timer. Every sound is a re
   - Hover plays a phrase. `is-typing` keeps playing and draws the staff. Click raises the lid in the elevation inset; it sounds the lid only.
 - `stand.ts` (`ms-`, 640×400): LEGGIO · II on the Board.
   - One stroke table drives both the ink's dashoffset and the pen's keyframes, sampled by arc length. Click turns the right leaf.
-- `gramophone.ts` (`gr-`, 640×400): GRAMMOFONO · III in Takeaways.
-  - A near-cubic panelled case with mouldings and corner posts; the record nearly fills the top. The deck is drawn in plan and projected by one oblique matrix, the same projection as the case top. The crank sits on the right face.
-  - The horn lives in `horn.ts`. The tapered tone arm swings from a swivel that carries the horn. The soundbox at its end cancels the plane transform and counter-rotates with the arm, so it always faces the viewer. A bracket from the back of the case holds the horn. DETAIL A magnifies the soundbox.
-  - The arm angle for a groove radius is solved from two intersecting circles. Hover sets the needle on the outer groove. Click walks it inward.
-  - The record plays crackle and a slow waltz phrase in D major on the piano, heard through the horn band.
-- `horn.ts`: the gramophone's 3D horn.
-  - It sweeps a petalled profile along a 3D cubic spine, projects the mesh orthographically and paints it far to near, so the near wall hides the far one.
-  - Shade is hatch density only: meridian hatching inside, darker toward the throat; ring hatching outside, darker away from the light. The rim is one smooth scalloped ring drawn last.
+- `gramophone.ts`（`gr-`，640×400）在沉淀空态绘制 GRAMMOFONO · III。木箱内嵌铭牌，唱片反光固定，唱标随乐句旋转。
+  - 仅机身接收指针。悬停落针，显示三倍唱头。点击让针尖沿唱片移向内圈。引线跟随唱头，移出机身后放大窗淡出。
+  - 唱臂按沟槽半径求转角。唱头逆投影保持直立，放大窗复用同一振膜。唱片声与 D 大调钢琴圆舞曲共用旋转时钟。
+- `horn.ts` 沿三维轴线投影声管，按深度绘制可见外壁。内胆排线由喉管向十瓣口沿展开。支架取自同一轴线。
 - `cello.ts` (`cl-`, 280×340): VIOLONCELLO · IV in Materials.
   - The bow has two poses on one group: leaning, and playing on the contact line.
 - `musicbox.ts` (`mb-`, 260×220): CARILLON · V under the topic list.
@@ -70,4 +66,5 @@ Sound follows the running animation, never a separate timer. Every sound is a re
   - `MUSIC_SCORES` holds each slot's score. `partsOf`/`partCues` name a slot's sounds: open, close, hoverIn, loop0…n.
   - It also exports the structure constants that the tests assert.
 
-[PROTOCOL]: Update this header on change, then check CLAUDE.md
+[PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+[PROTOCOL]: Update this header on change, then check AGENTS.md

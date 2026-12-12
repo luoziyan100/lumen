@@ -4,13 +4,14 @@
  *          AudioContext stand-in and a fake Engine; samples/ and samples/SOURCES.md; the baseline in fixtures/music-baseline.json
  * [OUTPUT]: evidence that one score drives both readers: every loop's clock rule carries its cycle and delay, and every part starts at its first cue, by its CSS delay or by its keyframes (within 1.5 ms); every loop rests at least
  *           max(run, 4 s) with its motion and its cues inside the pass; the eight SVGs and every rule without an animation (the click's one-shots and the static styles) match the
- *           pre-task baseline; pitched cues follow the one map (D major, except the drawn piano keys and the open strings); every cue finds a registered CC0 recording within ±3 semitones,
+ *           picture fixture; pitched cues follow the one map (D major, except the drawn piano keys and the open strings); every cue finds a registered CC0 recording within ±3 semitones,
  *           SOURCES.md and samples/ match one to one, the set stays under 2 MB; the attack offset finds padded silence within 1 ms; and the scheduling, through a fake engine (no sound),
  *           plays a cue per start at its time, fades and ducks, skips parts that are not ready, gives one object the turn at a time and resumes the other at its next pass, stays silent
  *           under reduced motion, fades on a hidden window and suspends when muted
  * [POS]: the mechanism tests of the scores, the sample manifest and the scheduling. Decoding, real timing, onsets and pitch of the recordings are measured in the browser by
  *        scripts/objects/music-audio.mts (Chromium and WebKit) and scripts/sprite/ui-assert-objects.mts
- * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -126,7 +127,7 @@ test('rest: every loop is lead + one pass + a rest of at least max(run, 4 s); it
   }
 })
 
-test('picture: the eight SVGs and every rule without an animation match the pre-task baseline', () => {
+test('picture: the eight SVGs and every rule without an animation match the picture fixture', () => {
   const base = JSON.parse(readFileSync(new URL('./fixtures/music-baseline.json', import.meta.url), 'utf8'))
   const sha = (text: string) => createHash('sha256').update(text).digest('hex')
   for (const o of MUSIC_OBJECTS) assert.equal(sha(o.svg({ words: o.slot === 'box' ? base.words : null })), base.svg[o.slot], `${o.slot} SVG`)
