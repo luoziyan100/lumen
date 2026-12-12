@@ -1,13 +1,11 @@
 /**
- * [INPUT]: the engraving kit of ./line.ts; the Score type and ms from ./pitch.ts
- * [OUTPUT]: harpSvg(): ARPA · VI, a concert pedal harp in side elevation with DETAIL A beside it (640×400) for the empty Map view; HARP_CSS; HARP_SCORE (the click score); HARP_STRINGS (40)
- * [POS]: music object M6, the counterpart of the cork board. Each string runs straight down from a tuning pin under the neck (NECK) to an eyelet on the soundboard line (BOARD);
- *        C strings are drawn heavier and F strings dashed, the ink form of the coloured strings. The column carries a fluted shaft and a crown; the base carries seven pedals.
- *        Hover plucks a broken chord string by string, each note rising into the blank between the harp and the detail. DETAIL A magnifies the discs and fork pins under the neck. Click runs a glissando across all forty, low to high, once (finished within 1.3 s);
- *        each string's shake starts at its cue in HARP_SCORE
- * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ * [INPUT]: 依赖 line.ts 的版画笔刷与特写窗、cycle.ts 的乐句时序、pitch.ts 的音符契约。
+ * [OUTPUT]: harpSvg、HARP_CSS、HARP_SCORE、HARP_STRINGS。
+ * [POS]: 概念图空态的踏板竖琴。弧梁和音板界定四十条弦，悬停分解和弦并放大变音盘，点击扫弦。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { circle, curve, dbl, detail, hatch, inset, knurl, line, note, path, plate, r, rect, rivet, shadow, shadowDef, ticks } from './line.ts'
+import { circle, curve, dbl, detail, hatch, knurl, line, note, path, plate, r, rect, rivet, shadow, shadowDef, ticks } from './line.ts'
 import { cycle, restFrames } from './cycle.ts'
 import { ms, type Score } from './pitch.ts'
 
@@ -22,98 +20,106 @@ const stringX = (i: number) => X0 + i * GAP
 const ARPEGGIO = [5, 9, 12, 16, 19, 23, 26, 30]
 const LOOP = 3.2
 
+/* 木柱两端的黄铜箍和柱冠同轴。 */
 function column() {
-  const shaft = `M150 70L152 336L168 336L170 70Z`
-  let out = `<path d="${shaft}" class="w2 pf"/>` + inset(shaft, `${P}col`, [2.2])
-  for (const x of [155, 158, 161, 164]) out += line(x, 80, x + .2, 328, 'w0')
-  for (let y = 84; y < 330; y += 4) out += line(165, y, 168.4, y + 1.2, 'w0')
-  out += path(`M144 70L176 70L172 58L148 58Z`, 'w1 pf') + rect(146, 64, 28, 2, 'w0')
-  out += path(`M148 58C144 44 150 26 160 22C170 26 176 44 172 58Z`, 'w1 pf') + knurl(160, 40, 7, 20, 1.6) + circle(160, 40, 7, 'w1 pf') + circle(160, 40, 3, 'w0') + circle(160, 18, 3, 'w1 pf')
-  for (const y of [28, 34, 48, 52]) out += line(152, y, 168, y, 'w0')
-  out += path(`M146 336L174 336L176 346L144 346Z`, 'w1 pf')
-  return out
+  let out = path('M148 68L150 336H170L172 68Z', 'w2 mu-wood') +
+    path('M165 68L164 336H170L172 68Z', 'w0 mu-amber')
+  for (let i = -4; i <= 4; i++) {
+    const x = 160 + i * 2.4, bend = r(1.7 * Math.cos(i))
+    out += path(`M${x} 76q${bend} 50 0 104t${r(-i * .4)} 148`, 'w0 mu-grain')
+  }
+  for (const y of [70, 328]) out += rect(147, y, 26, 7, 'w1 mu-brass', .8) + line(148, y + 2, 172, y + 2, 'w1 pw')
+  out += path('M142 70H178L172 56H148Z M147 335H173L176 346H144Z', 'w2 mu-amber')
+  out += rect(144, 61, 32, 5, 'w1 mu-brass', 1) + rect(143, 340, 34, 4, 'w1 mu-brass', 1)
+  const crown = path('M146 57Q140 36 160 21Q180 36 174 57Z', 'w2 mu-wood') + circle(160, 18, 3.5, 'w1 mu-brass')
+  const rose = knurl(160, 41, 8, 24, 2) + circle(160, 41, 8, 'w1 mu-brass') + circle(160, 41, 6, 'w0 pf') + rivet(160, 41, 3)
+  return out + crown + rose + rect(144, 53, 32, 5, 'w1 mu-brass', 1)
 }
 
 function neck() {
-  const upper = curve([158, 44], [['C', [222, 18], [262, 80], [300, 70]], ['C', [332, 62], [356, 50], [374, 76]]])
-  let out = path(upper.d, 'w2') + path(NECK.d, 'w1') + line(374, 76, 368, 86, 'w1') + line(158, 44, 160, 58, 'w1')
-  out += ticks(upper.every(2.4, 4, upper.length - 4), -3.4, 'w0', -2, -1)
-  out += path(curve([160, 51], [['C', [224, 32], [262, 92], [300, 80]], ['C', [331, 71], [354, 60], [371, 81]]]).d, 'w0 dash')
+  const upper = curve([374, 76], [['C', [356, 50], [332, 62], [300, 70]], ['C', [262, 80], [222, 18], [158, 44]]])
+  const inner = curve([160, 51], [['C', [224, 32], [262, 92], [300, 80]], ['C', [331, 71], [354, 60], [371, 81]]])
+  let out = path(NECK.d + upper.d.replace('M', 'L') + 'Z', 'w2 mu-brass')
+  out += ticks(upper.every(2.4, 4, upper.length - 4), 3.4, 'w0 mu-grain', 2, 1) + dbl(inner.d, 1.6, .28)
   for (let i = 0; i < HARP_STRINGS; i++) {
     const x = stringX(i), y = neckY(x)
     out += circle(x, y - 5.6, .9, 'w0 pf') + circle(x - 1.2, y - 1.6, .8, 'if ns')
   }
-  return out
+  return out + path('M361 81Q368 73 376 79L379 94L366 98Z', 'w1 mu-brass') + rivet(371, 86, 3.2)
 }
 
 function soundbox() {
   const [ax, ay] = BOARD.a, [bx, by] = BOARD.b
   const back = `M${ax} ${ay}L${bx} ${by}L${bx + 8} ${by + 2}L${ax + 34} ${ay + 4}Z`
-  let out = `<path d="${back}" class="w2 pf"/>` + hatch(`${P}box`, [ax, by, bx - ax + 40, ay - by + 8], 34, 1.8)
+  let out = `<clipPath id="${P}box"><path d="${back}"/></clipPath>` + path(back, 'w2 mu-wood')
+  out += hatch(`${P}box`, [ax, by, bx - ax + 40, ay - by + 8], -56, 2.3, 'w0 mu-grain')
+  out += path('M197 355L374 94H376L206 356Z', 'w1 mu-amber')
   out += dbl(`M${ax} ${ay}L${bx} ${by}`, 5, .3)
-  for (let k = 1; k < 9; k++) { const t = k / 9; out += line(ax + (bx - ax) * t, ay + (by - ay) * t, ax + 34 + (bx + 8 - ax - 34) * t, ay + 4 + (by + 2 - ay - 4) * t, 'w1') }
-  out += path(`M${ax - 32} ${ay}L${ax + 44} ${ay}L${ax + 48} ${ay + 10}L${ax - 36} ${ay + 10}Z`, 'w1 pf')
+  for (const t of [.09, .12, .81, .84]) {
+    out += line(ax + (bx - ax) * t, ay + (by - ay) * t, ax + 34 + (bx + 8 - ax - 34) * t, ay + 4 + (by + 2 - ay - 4) * t, 'w1')
+  }
+  out += path('M175 344Q207 326 222 346H175Z', 'w1 mu-brass')
   return out
 }
 
 function base() {
-  let out = path(`M134 346L232 346L240 362L126 362Z`, 'w2 pf') + rect(122, 362, 122, 8, 'w1 pf')
-  for (let x = 128; x < 242; x += 2.6) out += line(x, 363.4, x, 368.6, 'w0')
-  for (const [x, y] of [[126, 370], [232, 370]] as const) out += rect(x, y, 10, 4, 'w1 pf')
+  let out = path('M134 346H232L240 360H126Z', 'w2 mu-wood') + rect(122, 360, 122, 20, 'w2 mu-amber', 1)
+  out += rect(125, 362, 116, 16, 'w0', 1)
+  for (const x of [128, 224]) {
+    out += path(`M${x} 380h14l-2 5h-10Z`, 'w1 mu-brass') + rivet(x + 7, 370, 2)
+  }
   for (let k = 0; k < 7; k++) {
     const x = 138 + k * 13.5, notch = (k * 2) % 3
-    out += rect(x, 352 + notch * 2.4, 7, 2.4, 'w1 pf') + line(x + 1, 351, x + 1, 360, 'w0') + line(x + 6, 351, x + 6, 360, 'w0')
+    out += rect(x + 2, 349, 3, 9, 'w0 mu-ebony', 1) + rect(x, 350 + notch * 2.4, 7, 2.4, 'w1 mu-brass', .4)
   }
-  for (const x of [140, 226]) out += rivet(x, 357, 1.2)
-  return out
+  return out + `<g class="mu-plate">${plate(183, 370, 'ARPA · VI', 5.8)}</g>`
 }
 
 function strings() {
-  let out = ''
+  // 弦列内部连续命中，滑过相邻琴弦时保持同一乐句。
+  let out = path(NECK.d + 'L368 92L172 352Z', 'ns hp-field')
   for (let i = 0; i < HARP_STRINGS; i++) {
     const x = stringX(i), top = neckY(x) - 2, bottom = boardY(x)
-    const note7 = i % 7, cls = note7 === 0 ? 'w1' : note7 === 3 ? 'w0 dash' : 'w0'
+    const note7 = i % 7, cls = note7 === 0 ? 'w1 hp-c' : note7 === 3 ? 'w0 dash' : 'w0'
     out += `<g class="${P}s ${P}s${i}">${line(x, top, x, bottom, cls)}</g>` + circle(x, bottom, .8, 'w0 pf')
   }
   return out
 }
 
-/* DETAIL A: the action under the neck at 3:1. Each string leaves its tuning pin, bends at a bridge pin, then passes two brass discs (natural, sharp);
-   a disc whose two fork pins grip the string is engaged (its pedal is down) */
-const WIN = { x: 500, y: 152, r: 62 }
-const MARK = { x: stringX(22) + GAP * .5, y: neckY(stringX(22)) + 6, r: WIN.r / 3 }
+/* 弧梁下的变音盘 · 每根弦经琴码穿过两对拨销。 */
+const WIN = { x: 480, y: 151, r: 54 }
+const MARK = { x: stringX(22) + GAP * .5, y: neckY(stringX(22)) + 10, r: WIN.r / 3 }
 function action() {
-  let c = ''
   const neckEdge = (x: number) => WIN.y - 30 + (x - WIN.x) * .12
-  c += path(`M${WIN.x - WIN.r} ${WIN.y - WIN.r}L${WIN.x + WIN.r} ${WIN.y - WIN.r}L${WIN.x + WIN.r} ${r(neckEdge(WIN.x + WIN.r))}L${WIN.x - WIN.r} ${r(neckEdge(WIN.x - WIN.r))}Z`, 'w1 pf')
-  c += `<clipPath id="${P}nk"><path d="M${WIN.x - WIN.r} ${WIN.y - WIN.r}L${WIN.x + WIN.r} ${WIN.y - WIN.r}L${WIN.x + WIN.r} ${r(neckEdge(WIN.x + WIN.r))}L${WIN.x - WIN.r} ${r(neckEdge(WIN.x - WIN.r))}Z"/></clipPath>` + hatch(`${P}nk`, [WIN.x - WIN.r, WIN.y - WIN.r, WIN.r * 2, 40], 8, 2.6)
+  const rail = `M${WIN.x - WIN.r} ${WIN.y - WIN.r}H${WIN.x + WIN.r}V${r(neckEdge(WIN.x + WIN.r))}L${WIN.x - WIN.r} ${r(neckEdge(WIN.x - WIN.r))}Z`
+  let c = `<clipPath id="${P}nk"><path d="${rail}"/></clipPath>` + path(rail, 'w1 mu-brass')
+  c += hatch(`${P}nk`, [WIN.x - WIN.r, WIN.y - WIN.r, WIN.r * 2, 40], 8, 2.6, 'w0 mu-grain')
   c += path(`M${WIN.x - WIN.r} ${r(neckEdge(WIN.x - WIN.r) + 2)}L${WIN.x + WIN.r} ${r(neckEdge(WIN.x + WIN.r) + 2)}L${WIN.x + WIN.r} ${WIN.y + 44}L${WIN.x - WIN.r} ${WIN.y + 44}Z`, 'w1 pf')
   for (let x = WIN.x - WIN.r + 4; x < WIN.x + WIN.r; x += 9) c += circle(x, WIN.y + 40, .7, 'w0')
-  const xs = [-20, -6.6, 6.6, 20].map(dx => WIN.x + dx)
+  const xs = [21, 22, 23, 24].map(i => WIN.x + 3 * (stringX(i) - MARK.x))
   const disc = (x: number, y: number, engaged: boolean) => {
     const a = (engaged ? 0 : 70) * Math.PI / 180, rad = engaged ? 2.5 : 3.6, ox = Math.cos(a) * rad, oy = Math.sin(a) * rad
-    return circle(x, y, 5.6, 'w1 pf') + circle(x, y, 4.2, 'w0') + knurl(x, y, 5.6, 22, .8) + circle(x + ox, y + oy, 1.3, 'w1 pf') + circle(x - ox, y - oy, 1.3, 'w1 pf')
+    return circle(x, y, 5.6, 'w1 mu-brass') + circle(x, y, 4.2, 'w0') + knurl(x, y, 5.6, 22, .8) + circle(x + ox, y + oy, 1.3, 'w1 pf') + circle(x - ox, y - oy, 1.3, 'w1 pf')
   }
   xs.forEach((x, i) => {
     const pinY = neckEdge(x) - 14, bridgeY = neckEdge(x) + 9, drop = i % 2 ? 12 : 0
-    const cls = i === 1 ? 'w2' : i === 3 ? 'w1 dash' : 'w1'
+    const cls = i === 0 ? 'w2 hp-c' : i === 3 ? 'w1 dash' : 'w1'
     c += circle(x - 5, pinY, 3.4, 'w1 pf') + rect(x - 6.4, pinY - 1.4, 2.8, 2.8, 'w0 pf') + circle(x - 1.8, bridgeY, 1.6, 'w1 pf')
     c += disc(x, WIN.y - 2 + drop, i === 2) + disc(x, WIN.y + 22 + drop, i === 0)
     c += path(`M${r(x - 5 + 3.4)} ${r(pinY)}L${r(x)} ${r(bridgeY - 1)}L${r(x)} ${WIN.y + WIN.r}`, cls)
   })
-  return detail(`${P}da`, MARK, WIN, 'DETAIL A · 3:1', c)
+  return detail(`${P}da`, MARK, WIN, c)
 }
 
 function rising() {
-  return ARPEGGIO.map((_, k) => `<g class="${P}n ${P}n${k}">${note((['q', 'e', 'q', 'b'] as const)[k % 4]!, 376 + (k % 3) * 8, 236 - k * 12, .85)}</g>`).join('')
+  return ARPEGGIO.map((_, k) => `<g class="${P}n ${P}n${k}">${note((['q', 'e', 'q', 'b'] as const)[k % 4]!, 343 + (k % 3) * 7, 303 - k * 12, .85)}</g>`).join('')
 }
 
 export function harpSvg() {
-  const defs = `<defs>${shadowDef(`${P}sh`)}<clipPath id="${P}col"><path d="M150 70L152 336L168 336L170 70Z"/></clipPath>` +
-    `<clipPath id="${P}box"><path d="M${BOARD.a[0]} ${BOARD.a[1]}L${BOARD.b[0]} ${BOARD.b[1]}L${BOARD.b[0] + 8} ${BOARD.b[1] + 2}L${BOARD.a[0] + 34} ${BOARD.a[1] + 4}Z"/></clipPath>` +
-    '</defs>'
-  const body = defs + shadow(`${P}sh`, 200, 372, 120, 10) + soundbox() + strings() + column() + neck() + base() + action() + rising() + plate(560, 386, 'ARPA · VI')
-  return `<svg class="mu mu-harp" viewBox="0 0 640 400" role="img" aria-hidden="true">${body}</svg>`
+  const defs = `<defs>${shadowDef(`${P}sh`)}</defs>`
+  const body = `<g class="mu-hit">${soundbox()}${neck()}${strings()}${column()}${base()}</g>`
+  const ground = shadow(`${P}sh`, 188, 385, 104, 10)
+  return `<svg class="mu mu-harp" viewBox="0 0 640 400" role="img" aria-hidden="true">${defs}<g transform="translate(108 19) scale(.92)">${ground}${body}${action()}${rising()}</g></svg>`
 }
 
 /* The hover cycle · ARPEGGIO once, each string sounding as its shake starts (the last note has risen by 3.2 s), then the strings rest */
@@ -141,6 +147,9 @@ ${glissFrames}
 ${restFrames(`@keyframes ${P}up { 0% { opacity: 0; transform: translate(0, 0); } 4% { opacity: 1; } 30% { opacity: 0; transform: translate(26px, -60px); } 100% { opacity: 0; transform: translate(26px, -60px); } }`, LOOP, PASS)}
 @keyframes ${P}run { 0% { opacity: 0; transform: translate(0, 0); } 10% { opacity: 1; } 100% { opacity: 0; transform: translate(30px, -70px); } }
 .mu-harp .${P}n { opacity: 0; }
+.mu-harp .hp-field { pointer-events: fill; }
+.mu-harp .hp-s .w0 { stroke-opacity: .73; }
+.mu-harp .hp-c { stroke: color-mix(in srgb, var(--mu-gold) 60%, var(--ink)); }
 ${arp}
 ${gliss}
 ${run}

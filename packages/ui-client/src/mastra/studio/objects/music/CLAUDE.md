@@ -1,48 +1,25 @@
 # objects/music/ — Line-engraved musical instruments
 > L2 | Parent: ../CLAUDE.md
 
-The second desk-object kit. Each object fills the same slot and viewBox as its instrument counterpart, so the hosts and the layout do not change.
-图线取自 `--text`，底色取自 `--surface-base`。留声机用 `--warning` 调出黄铜与木色。
-Volume comes from hatching and engraved ticks. The only soft fill is the ground shadow. Line weights have four steps: `w0` .25, `w1` .6, `w2` 1.2 and `w3` 2.
-Notes are paths, never glyphs. They rise only in the object's own blank space and fade out inside the frame.
-Motion runs only on the confirmed hover (`data-hover`, set by IsoObject after the pointer stays 100 ms), `data-open` (click) or `is-typing`. Reduced motion stops all of it.
-A lasting motion never loops forever: each iteration is an 80 ms still lead, one pass, then a rest of at least max(pass, 4 s) on the last frame (`cycle.ts`). Its sound rests with it.
-Sound follows the running animation, never a separate timer. Every sound is a recording; nothing is synthesized.
+音乐套组复用仪器套组的八个位置与画幅。轮廓、纸色和金属来自 `--text`、`--surface-base` 和 `--warning`。
+刻线分四档，木纹和排线塑造体积。铭文落在器物本身。音符由路径绘制。
+`IsoObject` 停留 100 ms 后发出 `data-hover`。点击切换 `data-open`，解读生成中使用 `is-typing`。
+琴身响应指针，影子和放大窗让指针穿透。画布上的谱架让出落笔位置。减少动态时关闭动画和过渡。
+乐句跟随 CSS 时钟，每轮含 80 ms 前导、一次演奏和休止。声音由采样器播放。
 
-- `line.ts`: the engraving kit.
-  - `curve` gives a path's `d` string, arc-length samples and normals from one description; other files derive geometry from it.
-  - Shared drawing parts: `dbl` (double line: ink stroke under paper stroke), `inset` (offset lines clipped inside a closed shape), `ticks`, `hatch`, `screw`, `rivet`, `knurl`, `note` (wrapped in `.mu-note`, which the frame checks find), `plate`, `detail` (a marked spot led to a round 3:1 window) and the ground shadow.
-  - `count` counts primitives. `MUSIC_BASE` holds the shared rules.
-- `bowed.ts`: the violin family's single model.
-  - It mirrors one unit outline about the centre line and scales it.
-  - Each f-hole is a tilted S-shaped stem that tapers at both ends, from a small inner upper eye to a large outer lower eye, with wings at its middle.
-  - The bridge stands on the f-hole notch line. The fingerboard ends before the bridge. Four strings run nut → bridge → tailpiece.
-  - The bow has a pointed head, an ebony frog (pearl eye, ferrule, slide) and a screw button. Its hair lies on y = 0. A translate along the bow's own axis keeps the contact point on the strings.
-- `piano.ts` (`pn-`, 640×400): PIANO · I in Reading.
-  - Grand piano in plan: 52 white keys and 36 black keys. The treble bridge is solved from the bent rim.
-  - The bass strings are one parallel band. They cross over the tenor strings onto their own bridge, and their hitch pins run along the inner rim.
-  - Hover plays a phrase. `is-typing` keeps playing and draws the staff. Click raises the lid in the elevation inset; it sounds the lid only.
-- `stand.ts` (`ms-`, 640×400): LEGGIO · II on the Board.
-  - One stroke table drives both the ink's dashoffset and the pen's keyframes, sampled by arc length. Click turns the right leaf.
-- `gramophone.ts`（`gr-`，640×400）在沉淀空态绘制 GRAMMOFONO · III。木箱内嵌铭牌，唱片反光固定，唱标随乐句旋转。
-  - 仅机身接收指针。悬停落针，显示三倍唱头。点击让针尖沿唱片移向内圈。引线跟随唱头，移出机身后放大窗淡出。
-  - 唱臂按沟槽半径求转角。唱头逆投影保持直立，放大窗复用同一振膜。唱片声与 D 大调钢琴圆舞曲共用旋转时钟。
-- `horn.ts` 沿三维轴线投影声管，按深度绘制可见外壁。内胆排线由喉管向十瓣口沿展开。支架取自同一轴线。
-- `cello.ts` (`cl-`, 280×340): VIOLONCELLO · IV in Materials.
-  - The bow has two poses on one group: leaning, and playing on the contact line.
-- `musicbox.ts` (`mb-`, 260×220): CARILLON · V under the topic list.
-  - The front card follows the takeaway box's `boxWords` contract.
-  - A pin strip slides down the cylinder. Each pin plucks its own comb tooth at the time set in `TUNE`.
-- `harp.ts` (`hp-`, 640×400): ARPA · VI in Map.
-  - 40 strings run from the neck pins to the soundboard line. C strings are heavier and F strings are dashed.
-  - Hover plays a broken chord. Click plays one glissando.
-  - DETAIL A magnifies the disc action under the neck.
-- `violin.ts` (`vn-`, 640×400): VIOLINO · VII in Visuals.
-  - Hover bows a D major phrase, one note per stroke. Click lifts the bow and plucks a pizzicato chord.
-  - DETAIL A magnifies the bridge, the strings and the fine tuner. Its coordinates come from the main view.
-- `metronome.ts` (`mt-`, 640×400): METRONOMO · VIII in All.
-  - The swing period is 60/bpm from the slider's mark. Click moves the slider from 72 to 120.
-  - DETAIL A shows the escapement. The anchor rocks with the rod. The wheel steps half a tooth on each beat.
+- `line.ts` 共用曲线采样、版画笔刷、木色与黄铜。MUSIC_BASE 管理实体命中和特写显隐。
+- `bowed.ts` 按弦长生成提琴的枫木面板、指板、琴码和弓。琴名刻在拉弦板上。
+- `piano.ts`（`pn-`，640×400）解读页的三角钢琴。弦桥、琴盖和琴身共用轮廓。52 白键和 36 黑键沿键床排列，按键和振弦遵循同一旋律。
+  - 点击抬高琴盖，撑杆随铰链转动。生成解读时缩小琴身，在上方随乐句写谱。
+- `stand.ts`（`ms-`，640×400）白板谱架的五行乐谱沿书脊翻页。笔尖和墨线共用弧长坐标。横木承载铭牌。
+- `gramophone.ts`（`gr-`，640×400）沉淀页的留声机。木箱内嵌铭牌，唱片反光固定，唱标随乐句旋转。
+  - 悬停落针，放大窗复用唱头。点击让针尖移向内圈。唱臂按沟槽半径求转角，唱头逆投影保持直立。
+- `horn.ts` 沿三维轴线投影声管，按深度绘制外壁。内胆排线由喉管向十瓣口沿展开。支架取自同一轴线。
+- `cello.ts`（`cl-`，280×340）素材栏的立琴与琴弓共用八成缩放。悬停恢复墨色，点击后从斜靠转为横奏。
+- `musicbox.ts`（`mb-`，260×220）主题栏八音盒。正面依沉淀内容呈现铭牌或纸卡。发条随开合转动，滚筒和簧片共用曲谱。
+- `harp.ts`（`hp-`，640×400）概念图的竖琴。木柱、黄铜弧梁与七踏板支撑四十弦。弦列连续响应指针，悬停放大变音盘，点击滑奏。
+- `violin.ts`（`vn-`，640×400）可视化页的小提琴绕触弦点右倾 40°。悬停时镜中复用琴码，点击移弓拨弦。
+- `metronome.ts`（`mt-`，640×400）全部页的节拍器。视窗与特写共用擒纵机构。摆杆与锚叉同轴，点击将滑锤从 72 移到 120。
 - `cycle.ts`: the rhythm of every lasting motion. `cycle(run)` gives lead, run, rest and total. `restFrames` re-times keyframes written for one period into lead + pass + rest; seconds inside a pass do not change.
 - `pitch.ts`: the score types (`Cue`, `Loop`, `Score`, `Motion`) and the one pitch map, part number → MIDI note, tuned as each real instrument. A noise cue names its recording family.
   - A score is `{ open, close, hoverIn, loops, limit }`. A loop names the state it runs in, its cycle and its clock: the CSS animation and element whose iterations its passes follow.

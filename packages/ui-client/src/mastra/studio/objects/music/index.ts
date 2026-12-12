@@ -1,6 +1,6 @@
 /**
  * [INPUT]: the music objects of this directory and their click scores, MUSIC_BASE from ./line.ts, the Score type from ./pitch.ts, BoxWords from ../box.ts
- * [OUTPUT]: MUSIC_OBJECTS (slot, label, design-page width, builder for each of the eight), MUSIC_SCORES (each slot's score), partsOf / partCues (a slot's sounds by name: open, close, hoverIn, loop0…n),
+ * [OUTPUT]: MUSIC_OBJECTS (slot, label, design-page width, detail crop and builder for each of the eight), MUSIC_SCORES (each slot's score), partsOf / partCues (a slot's sounds by name: open, close, hoverIn, loop0…n),
  *           MUSIC_CSS (the one style text of the set: base plus every object's motion), PIANO_KEYS
  * [POS]: the single entry of objects/music/. The registry and the design page read the set from here, never from the object files. Slots match the instrument set one to one
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -32,14 +32,14 @@ export interface MusicInput { words?: BoxWords | null }
 export interface MusicObject { slot: MusicSlot; label: string; width: number; crop: [number, number, number, number]; svg: (input: MusicInput) => string }
 
 export const MUSIC_OBJECTS: MusicObject[] = [
-  { slot: 'reading', label: 'PIANO · I', width: 640, crop: [40, 130, 220, 130], svg: () => pianoSvg() },
-  { slot: 'board', label: 'LEGGIO · II', width: 640, crop: [320, 180, 150, 70], svg: () => standSvg() },
+  { slot: 'reading', label: 'PIANO · I', width: 640, crop: [128, 164, 226, 126], svg: () => pianoSvg() },
+  { slot: 'board', label: 'LEGGIO · II', width: 640, crop: [288, 115, 165, 135], svg: () => standSvg() },
   { slot: 'takeaways', label: 'GRAMMOFONO · III', width: 640, crop: [145, 24, 170, 172], svg: () => gramophoneSvg() },
-  { slot: 'materials', label: 'VIOLONCELLO · IV', width: 280, crop: [66, 176, 96, 96], svg: () => celloSvg() },
-  { slot: 'box', label: 'CARILLON · V', width: 260, crop: [60, 80, 100, 60], svg: ({ words }) => musicBoxSvg({ words: words ?? null }) },
-  { slot: 'map', label: 'ARPA · VI', width: 640, crop: [140, 14, 130, 90], svg: () => harpSvg() },
-  { slot: 'visual', label: 'VIOLINO · VII', width: 640, crop: [130, 36, 150, 120], svg: () => violinSvg() },
-  { slot: 'all', label: 'METRONOMO · VIII', width: 640, crop: [200, 120, 110, 90], svg: () => metronomeSvg() },
+  { slot: 'materials', label: 'VIOLONCELLO · IV', width: 280, crop: [70, 138, 100, 102], svg: () => celloSvg() },
+  { slot: 'box', label: 'CARILLON · V', width: 260, crop: [85, 82, 165, 108], svg: ({ words }) => musicBoxSvg({ words: words ?? null }) },
+  { slot: 'map', label: 'ARPA · VI', width: 640, crop: [226, 26, 164, 110], svg: () => harpSvg() },
+  { slot: 'visual', label: 'VIOLINO · VII', width: 640, crop: [193, 145, 208, 202], svg: () => violinSvg() },
+  { slot: 'all', label: 'METRONOMO · VIII', width: 640, crop: [249, 110, 139, 126], svg: () => metronomeSvg() },
 ]
 
 /** Each object's score by slot: the one timetable its motion and its sound both read */

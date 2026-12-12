@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 line.ts 的版画笔刷、horn.ts 的喇叭曲面与 cycle.ts 的乐句时序。
+ * [INPUT]: 依赖 line.ts 的版画笔刷、木色与黄铜、horn.ts 的喇叭曲面与 cycle.ts 的乐句时序。
  * [OUTPUT]: gramophoneSvg、GRAMOPHONE_CSS、GRAMOPHONE_SCORE、GRAMOPHONE_ARM。
  * [POS]: 音乐套组的沉淀空态。唱盘与木箱共用斜投影，唱头逆变换保持直立。
  *        实体轮廓接收指针。放大窗复用唱头，引线与唱头一起移动。
@@ -31,7 +31,7 @@ const pts = (list: Pt[]) => 'M' + list.map(p => `${r(p[0])} ${r(p[1])}`).join('L
    胡桃木箱 · 正面的木纹沿水平方向起伏，背光面用密排线
    ============================================================ */
 function frontPanel(cx: number, cy: number) {
-  let wood = rect(-78, -38, 156, 76, 'w1 gr-wood') + rect(-74, -34, 148, 68, 'w0')
+  let wood = rect(-78, -38, 156, 76, 'w1 mu-wood') + rect(-74, -34, 148, 68, 'w0')
   for (let i = -10; i <= 10; i++) {
     const y = i * 3, wave = r(2.5 * Math.cos(i * .7))
     wood += path(`M-71 ${y}q20 ${wave} 38 0t43 0t61 0`, 'w0 gr-grain')
@@ -41,15 +41,15 @@ function frontPanel(cx: number, cy: number) {
       path('M57 30H49M62 30Q62 22 70 22V15M54 26Q60 26 66 17', 'w1 gr-inlay') + '</g>'
   }
   const plaque = plate(0, 0, 'GRAMMOFONO · III', 7.4)
-  return `<g transform="translate(${cx} ${cy})">${wood}<g class="gr-plate">${plaque}</g></g>`
+  return `<g transform="translate(${cx} ${cy})">${wood}<g class="mu-plate">${plaque}</g></g>`
 }
 
 function cabinetFront(x: number, y: number, w: number, h: number) {
-  let out = rect(x, y, w, h, 'w2 gr-wood')
+  let out = rect(x, y, w, h, 'w2 mu-wood')
   for (const post of [x + 5, x + w - 15]) {
     out += rect(post, y + 11, 10, h - 23, 'w1 pf')
     for (const dx of [2, 4, 7]) out += line(post + dx, y + 15, post + dx, y + h - 16, 'w0')
-    for (const cap of [y + 10, y + h - 14]) out += rect(post - 1, cap, 12, 4, 'w1 gr-brass', .8)
+    for (const cap of [y + 10, y + h - 14]) out += rect(post - 1, cap, 12, 4, 'w1 mu-brass', .8)
   }
   for (const edge of [y, y + h - 11]) {
     out += rect(x, edge, w, 11, 'w1 pf') + rect(x, edge + 3, w, 4, 'w0 gr-bevel')
@@ -74,7 +74,7 @@ function plinth(left: number, right: number, rear: Pt, bottom: number) {
   let out = path(pts([[left - 6, bottom], [x, bottom], [back, y], [back, y + 8], [x, bottom + 8], [left - 6, bottom + 8]]), 'w2 gr-bevel')
   out += line(x, bottom, x, bottom + 8, 'w1') + line(left - 6, bottom + 4, x, bottom + 4, 'w0')
   for (const cx of [left + 10, right - 10]) {
-    out += path(`M${cx - 10} ${bottom + 8}h20l-3 7h-14Z`, 'w1 gr-brass') + line(cx - 8, bottom + 13, cx + 8, bottom + 13)
+    out += path(`M${cx - 10} ${bottom + 8}h20l-3 7h-14Z`, 'w1 mu-brass') + line(cx - 8, bottom + 13, cx + 8, bottom + 13)
   }
   return out
 }
@@ -94,10 +94,10 @@ function cabinet() {
 function crank(fr: Pt, br: Pt, bottom: number) {
   const sx = (fr[0] + br[0]) / 2, sy = (fr[1] + br[1]) / 2 + (bottom - fr[1]) * .5, ex = sx + 22, ay = sy + 26
   let out = path(`M${r(sx - 4)} ${r(sy - 5)}L${r(sx + 2)} ${r(sy - 7)}L${r(sx + 2)} ${r(sy + 5)}L${r(sx - 4)} ${r(sy + 7)}Z`, 'w1 pf')
-  out += dbl(`M${r(sx + 2)} ${r(sy)}L${r(ex)} ${r(sy)}`, 3.4, .3) + circle(ex, sy, 3.6, 'w1 gr-brass') + circle(ex, sy, 1.2, 'w0')
-  out += dbl(`M${r(ex)} ${r(sy + 2)}L${r(ex)} ${r(ay)}`, 3.6, .3) + circle(ex, ay, 2.8, 'w1 gr-brass')
+  out += dbl(`M${r(sx + 2)} ${r(sy)}L${r(ex)} ${r(sy)}`, 3.4, .3) + circle(ex, sy, 3.6, 'w1 mu-brass') + circle(ex, sy, 1.2, 'w0')
+  out += dbl(`M${r(ex)} ${r(sy + 2)}L${r(ex)} ${r(ay)}`, 3.6, .3) + circle(ex, ay, 2.8, 'w1 mu-brass')
   const hx = ex + 3
-  out += path(`M${hx} ${ay - 1.6}C${hx + 4} ${ay - 2} ${hx + 6} ${ay - 4.6} ${hx + 11} ${ay - 4.4}C${hx + 16} ${ay - 4.2} ${hx + 19} ${ay - 2.8} ${hx + 20} ${ay - 1.6}L${hx + 20} ${ay + 1.6}C${hx + 19} ${ay + 2.8} ${hx + 16} ${ay + 4.2} ${hx + 11} ${ay + 4.4}C${hx + 6} ${ay + 4.6} ${hx + 4} ${ay + 2} ${hx} ${ay + 1.6}Z`, 'w1 gr-wood')
+  out += path(`M${hx} ${ay - 1.6}C${hx + 4} ${ay - 2} ${hx + 6} ${ay - 4.6} ${hx + 11} ${ay - 4.4}C${hx + 16} ${ay - 4.2} ${hx + 19} ${ay - 2.8} ${hx + 20} ${ay - 1.6}L${hx + 20} ${ay + 1.6}C${hx + 19} ${ay + 2.8} ${hx + 16} ${ay + 4.2} ${hx + 11} ${ay + 4.4}C${hx + 6} ${ay + 4.6} ${hx + 4} ${ay + 2} ${hx} ${ay + 1.6}Z`, 'w1 mu-wood')
   for (let x = hx + 6; x < hx + 19; x += 1.6) out += line(x, ay - 2.8, x + .8, ay + 2.8, 'w0')
   out += line(hx + 4.6, ay - 2.6, hx + 4.6, ay + 2.6, 'w0') + circle(hx + 20.8, ay, 1, 'w1 pf')
   return out
@@ -111,7 +111,7 @@ function record() {
   let disc = circle(0, 0, REC.outer, 'w2 gr-shellac')
   for (let g = REC.inner; g < REC.outer; g += 2) disc += circle(0, 0, g, g % 8 ? 'w0 gr-groove' : 'w1 gr-groove')
   const reflection = path('M-75 -36A83 83 0 0 1 -50 -66L-21 -26L-30 -14Z M75 36A83 83 0 0 1 50 66L21 26L30 14Z', 'pf ns gr-glint')
-  const label = circle(0, 0, REC.label, 'w1 gr-brass') + circle(0, 0, REC.label - 3, 'w0') +
+  const label = circle(0, 0, REC.label, 'w1 mu-brass') + circle(0, 0, REC.label - 3, 'w0') +
     '<text y="-5" font-size="9" letter-spacing="1" text-anchor="middle">LUMEN</text>' +
     '<text y="13" font-size="6" letter-spacing="1" text-anchor="middle">78 RPM</text>' + circle(0, 0, 2.4, 'w1 pf')
   return rim + disc + reflection + `<g class="${P}spin">${label}</g>`
@@ -121,24 +121,24 @@ function record() {
 const HEAD_HEIGHT = 15
 function soundbox() {
   const y = -HEAD_HEIGHT
-  let head = circle(0, y, 10.5, 'w1 gr-brass') + circle(0, y, 8.6, 'w0 pf')
+  let head = circle(0, y, 10.5, 'w1 mu-brass') + circle(0, y, 8.6, 'w0 pf')
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4 + .2
     head += circle(Math.cos(a) * 9.55, y + Math.sin(a) * 9.55, .45, 'if ns')
   }
   for (const radius of [7, 5.6, 4.2, 2.8]) head += circle(0, y, radius, 'w0')
-  return head + circle(0, y, 1.2, 'w0 gr-brass') + dbl('M0 -14V-4', .85) +
-    rect(-1.7, -5.4, 3.4, 3, 'w1 gr-brass') + path('M-.45 -2.4H.45L0 0Z', 'w0 if')
+  return head + circle(0, y, 1.2, 'w0 mu-brass') + dbl('M0 -14V-4', .85) +
+    rect(-1.7, -5.4, 3.4, 3, 'w1 mu-brass') + path('M-.45 -2.4H.45L0 0Z', 'w0 if')
 }
 
 function arm() {
   const rest = GRAMOPHONE_ARM.rest * Math.PI / 180
   const restPost = circle(PIVOT.x + Math.cos(rest) * ARM, PIVOT.y + Math.sin(rest) * ARM, 4.4, 'w1 pf')
-  let a = path(`M0 -6L${ARM} -3.8L${ARM} 3.8L0 6Z`, 'w1 gr-brass') + line(4, 0, ARM - 10, 0, 'w0')
+  let a = path(`M0 -6L${ARM} -3.8L${ARM} 3.8L0 6Z`, 'w1 mu-brass') + line(4, 0, ARM - 10, 0, 'w0')
   for (let x = 12; x < ARM - 14; x += 10) a += line(x, -4.2 + x / ARM * 1.8, x, 4.2 - x / ARM * 1.8, 'w0')
   // 唱臂与振膜中心等高。逆投影之后只下移唱头，让针尖落回唱片平面。
   a += `<g transform="translate(${ARM} 0)"><g class="${P}sb"><g transform="${UPRIGHT} translate(0 ${HEAD_HEIGHT})">${soundbox()}${leader()}</g></g></g>`
-  const hinge = circle(PIVOT.x, PIVOT.y, 9, 'w1 gr-brass') + knurl(PIVOT.x, PIVOT.y, 9, 28, 1.6)
+  const hinge = circle(PIVOT.x, PIVOT.y, 9, 'w1 mu-brass') + knurl(PIVOT.x, PIVOT.y, 9, 28, 1.6)
   const lever = `<g transform="translate(${PIVOT.x} ${PIVOT.y})"><g class="${P}arm">${a}</g></g>`
   return `<g transform="${MATRIX}">${restPost}</g><g transform="translate(0 -${HEAD_HEIGHT}) ${MATRIX}">${lever}${hinge}</g>`
 }
@@ -167,7 +167,7 @@ function bracket() {
    放大窗 · 标圈在唱头坐标系内，连接线末端藏在固定镜片背后
    ============================================================ */
 function leader() {
-  return `<g class="gr-detail">${circle(0, -HEAD_HEIGHT, 16, 'w1 gr-guide')}${line(14.1, -22.5, 174, -108, 'w1 gr-guide')}</g>`
+  return `<g class="mu-detail">${circle(0, -HEAD_HEIGHT, 16, 'w1 gr-guide')}${line(14.1, -22.5, 174, -108, 'w1 gr-guide')}</g>`
 }
 
 function lens() {
@@ -175,7 +175,7 @@ function lens() {
   let grooves = ''
   for (let y = 35; y < radius; y += 2.6) grooves += line(-radius, y, radius, y + 2, 'w0')
   const inside = dbl('M58 -34L19 -24', 8, .55, 'gr-strap') + grooves + `<g transform="translate(0 36) scale(3)">${soundbox()}</g>`
-  return `<g class="gr-detail" transform="translate(548 110)">
+  return `<g class="mu-detail" transform="translate(548 110)">
     <clipPath id="gr-glass">${circle(0, 0, radius)}</clipPath>
     ${circle(0, 0, radius + 3, 'w0 pf')}${circle(0, 0, radius, 'w1')}
     <g clip-path="url(#gr-glass)">${inside}</g>
@@ -189,7 +189,7 @@ function rising() {
 function ground() {
   const id = `${P}sh`, y = DECK.cy + DECK.d * DECK.ky + DECK.h + 15
   const feet = [-1, 1].map(sign => shadow(id, DECK.cx - DECK.d * DECK.kx + sign * (DECK.w - 10), y, 31, 3.5))
-  return `<defs>${shadowDef(id)}</defs><g class="gr-ground">${shadow(id, 318, y, 181, 14)}${feet.join('')}</g>`
+  return `<defs>${shadowDef(id)}</defs>${shadow(id, 318, y, 181, 14)}${feet.join('')}`
 }
 
 export function gramophoneSvg() {
@@ -197,7 +197,7 @@ export function gramophoneSvg() {
     bracket() + arm()
   return `<svg class="mu mu-gramophone" viewBox="0 0 640 400" role="img" aria-hidden="true">
     <g transform="translate(320 198) scale(.9) translate(-310 -198)">
-      ${ground()}<g class="gr-body">${body}</g>${lens()}${rising()}
+      ${ground()}<g class="mu-hit">${body}</g>${lens()}${rising()}
     </g>
   </svg>`
 }
@@ -229,27 +229,15 @@ export const GRAMOPHONE_SCORE: Score = {
 export const GRAMOPHONE_CSS = `
 ${restFrames(`@keyframes ${P}turn { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`, TURN, PASS, 4)}
 ${restFrames(`@keyframes ${P}up { 0% { opacity: 0; transform: translate(0, 0); } 10% { opacity: 1; } 60% { opacity: .8; } 80%, 100% { opacity: 0; transform: translate(-56px, -60px); } }`, 3.2, PASS)}
-.iso-host:has(> .mu-gramophone) { pointer-events: none; }
-.mu-gramophone {
-  --gr-gold: var(--warning, #a77834);
-  --gr-brass: color-mix(in srgb, var(--gr-gold) 40%, var(--pap));
-  --gr-timber: color-mix(in srgb, var(--gr-gold) 9%, var(--pap));
-}
-.mu-gramophone .gr-body { pointer-events: visiblePainted; }
-.mu-gramophone .gr-ground ellipse { fill: url(#gr-sh); }
-.mu-gramophone .gr-wood { fill: var(--gr-timber); }
-.mu-gramophone .gr-bevel { fill: color-mix(in srgb, var(--ink) 13%, var(--gr-timber)); }
+.mu-gramophone .gr-bevel { fill: color-mix(in srgb, var(--ink) 13%, var(--mu-wood)); }
 .mu-gramophone .gr-grain { stroke-opacity: .54; }
-.mu-gramophone .gr-brass, .mu-gramophone .gr-plate .pf { fill: var(--gr-brass); }
-.mu-gramophone .gr-inlay { stroke: var(--gr-gold); }
-.mu-gramophone .gr-strap { stroke: var(--gr-brass); }
+.mu-gramophone .gr-inlay { stroke: var(--mu-gold); }
+.mu-gramophone .gr-strap { stroke: var(--mu-brass); }
 .mu-gramophone .gr-throat { fill: light-dark(var(--ink), var(--pap)); }
 .mu-gramophone .gr-shellac { fill: light-dark(color-mix(in srgb, var(--ink) 71%, var(--pap)), color-mix(in srgb, var(--ink) 15%, var(--pap))); }
 .mu-gramophone .gr-groove { stroke: light-dark(var(--pap), var(--ink)); stroke-opacity: .52; }
 .mu-gramophone .gr-glint { fill: light-dark(var(--pap), var(--ink)); opacity: .15; }
 .mu-gramophone .gr-guide { stroke-dasharray: 2.8 2; stroke-opacity: .9; }
-.mu-gramophone .gr-detail { pointer-events: none; opacity: 0; transition: opacity 160ms ease; }
-.iso-host[data-hover] .mu-gramophone .gr-detail { opacity: 1; transition: opacity 320ms ease 180ms; }
 .mu-gramophone .${P}n { opacity: 0; }
 .mu-gramophone .${P}arm { transform: rotate(${r(GRAMOPHONE_ARM.rest)}deg); transition: transform 900ms cubic-bezier(.32,.72,0,1); }
 .mu-gramophone .${P}sb { transform: rotate(${r(-GRAMOPHONE_ARM.rest)}deg); transition: transform 900ms cubic-bezier(.32,.72,0,1); }

@@ -6,7 +6,7 @@
  *           the host unmounts. HOVER_CONFIRM
  * [POS]: the only React surface of studio/objects/. The markup is set once per data change and never on a state change: hover, open and typing move only the registered
  *        CSS variables. The host is decoration: aria-hidden, outside the tab order, never takes focus (mousedown keeps the focus where it was).
- *        留声机的实体轮廓把指针事件传给宿主，其余物件由宿主矩形命中。
+ *        乐器沿实体轮廓命中，仪器由宿主矩形命中。画布上的物件让指针穿透。
  *        data-hover is the confirmed hover: the music set's motion and sound both start from it, so a pointer passing over
  *        an object moves and sounds nothing (the instrument set still moves on :hover). The shared sheet (both kits) is injected once per document
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

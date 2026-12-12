@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 line.ts 的坐标舍入与版画笔刷，接收 gramophone.ts 的喇叭轴线。
+ * [INPUT]: 依赖 line.ts 的坐标舍入、黄铜填色与版画笔刷，接收 gramophone.ts 的喇叭轴线。
  * [OUTPUT]: hornSvg 绘制号角，hornAt 给出支架接点和半径。
  * [POS]: 留声机的声管与花瓣口。管身沿三维曲线扫掠，内胆与外壁共用口沿。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -55,11 +55,11 @@ function bell(spine: HornSpine, lip: (index: number) => V3) {
   }
   const ring = (depth: number) => 'M' + Array.from({ length: COLS * 8 }, (_, i) => point(i / 8, depth)).join('L') + 'Z'
   const ray = (i: number, end: number) => `M${point(i, .085)}Q${point(i, end * .48)} ${point(i, end)}`
-  let body = path(ring(1), 'gr-brass w2') + path(ring(.964), 'w1 pf')
+  let body = path(ring(1), 'mu-brass w2') + path(ring(.964), 'w1 pf')
   for (let petal = 0; petal < PETALS; petal++) {
     const start = petal * PER_PETAL, light = Math.cos(2 * Math.PI * (petal + .5) / PETALS)
     const lipArc = Array.from({ length: PER_PETAL * 8 + 1 }, (_, i) => point(start + i / 8, .964))
-    body += path(`M${point(start, 0)}L${lipArc.join('L')}Z`, 'ns gr-brass', `opacity:${r(.14 + .12 * light)}`)
+    body += path(`M${point(start, 0)}L${lipArc.join('L')}Z`, 'ns mu-brass', `opacity:${r(.14 + .12 * light)}`)
     body += path(ray(start, .964), 'w1')
     body += path(ray(start + .09, .964), 'w0 gr-inlay')
     let hatching = ''
@@ -71,7 +71,7 @@ function bell(spine: HornSpine, lip: (index: number) => V3) {
     }
     body += path(hatching, 'w0')
   }
-  return body + path(ring(.92), 'w0 gr-inlay') + path(ring(.14), 'w1 gr-brass') + path(ring(.105), 'w1 gr-throat')
+  return body + path(ring(.92), 'w0 gr-inlay') + path(ring(.14), 'w1 mu-brass') + path(ring(.105), 'w1 gr-throat')
 }
 
 interface Quad { depth: number; body: string }

@@ -9,7 +9,9 @@
  *        Fonts come from the app's own origin (`excalidraw/` beside index.html; Board sets EXCALIDRAW_ASSET_PATH before this chunk loads).
  *        Hidden chrome: the library (toolbar button and sidebar trigger), Help and the sticky-note tool have no prop to turn them off in this snapshot,
  *        and the sticky note has no Chinese strings, so studio.css hides exactly those three controls under `.board-canvas`
- * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *        画布根节点标记空纸上的绘图工具状态，供谱架退隐。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Excalidraw, MainMenu, CaptureUpdateAction, Fonts, exportScene, restoreElements } from '@excalidraw/excalidraw'
@@ -228,8 +230,11 @@ export default function BoardCanvas({ api, scene, readOnly, focus, onSettled, on
         onExcalidrawAPI={(api: ExcalidrawImperativeAPI | null) => setEditor(api)}
         initialData={initialData}
         viewModeEnabled={readOnly}
-        onChange={(elements: readonly OrderedExcalidrawElement[], _state: AppState, _files: BinaryFiles) => {
+        onChange={(elements: readonly OrderedExcalidrawElement[], state: AppState, _files: BinaryFiles) => {
           const empty = !elements.some(element => !element.isDeleted)
+          // ---- 绘图工具就绪时让出空纸，首笔落下后由 Board 移除占位。----
+          const tool = state.activeTool.type
+          host.current?.toggleAttribute('data-drawing-tool', empty && tool !== 'selection' && tool !== 'hand')
           if (empty !== blank.current) { blank.current = empty; props.current.onBlank(empty) }
           if (!readOnly) schedule('save', () => void save(), SAVE_MS)
         }}

@@ -1,22 +1,18 @@
 /**
- * [INPUT]: the engraving kit of ./line.ts; the Score type and ms from ./pitch.ts
- * [OUTPUT]: standSvg(): LEGGIO · II, an orchestral music stand holding an open score with a dip pen on the right page (640×400) for the empty Board; STAND_CSS; STAND_SCORE (the click score); STAND_PHRASE (the written strokes, for the tests)
- * [POS]: music object M2, the counterpart of the easel, same viewBox so the board host's layout holds. The pen's path is solved from the phrase it writes:
- *        every stroke (a note head loop, a stem, a flag, a beam) is one curve; its ink is revealed by stroke-dashoffset over its own share of the write time,
- *        and the pen's keyframes are sampled from the same curves by arc length, so the nib always sits on the drawing head and lifts between strokes.
- *        Click turns the right-hand leaf over the spine: its printed face hides at the half-turn, the pre-mirrored back face shows, and a fresh page lies beneath.
- *        The half-turn time is the flap's time in STAND_SCORE
- * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ * [INPUT]: line.ts 的版画笔刷、纸木配色与弧长曲线，cycle.ts 和 pitch.ts 的演奏时钟。
+ * [OUTPUT]: standSvg 和 STAND_CSS 绘制白板的木质谱架、叠页与蘸水笔。STAND_PHRASE 和 STAND_SCORE 记录笔画与声部。
+ * [POS]: 音乐套组的白板物件。笔尖与墨线沿同一曲线前进，翻页沿书脊交换正反面，翻页声跟随换面时刻。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { circle, curve, hatch, knurl, line, note, path, plate, r, rect, screw, shadow, shadowDef, type Curve, type Seg } from './line.ts'
+import { circle, curve, knurl, line, note, path, plate, r, rect, screw, shadow, shadowDef, type Curve } from './line.ts'
 import { cycle, restFrames } from './cycle.ts'
 import { ms, type Cue, type Score } from './pitch.ts'
 
 const P = 'ms-'
-const DESK = { x0: 160, x1: 480, top: 36, bottom: 236 }
 const PAGE = { l: 172, spine: 320, r: 468, top: 48, bottom: 234 }
-const STAVES = [74, 98, 122, 146, 170, 194, 216], GAP = 2.4
-const WRITE = { staff: 216, x0: 342 }
+const STAVES = [79, 113, 147, 181, 216], GAP = 2.4
+const WRITE = { staff: STAVES.at(-1)!, x0: 342 }
 const LOOP = 7.6, WRITE_PCT = 78
 
 /* ============================================================
@@ -56,37 +52,46 @@ export const STAND_PHRASE: Curve[] = (() => {
 const TOTAL = STAND_PHRASE.reduce((n, c) => n + c.length, 0)
 
 /* ============================================================
-   Stand · desk, lip, tilt knob, telescoping shaft, tripod
+   黄铜立轴与木质三脚架
    ============================================================ */
-function stand() {
-  let out = ''
-  const hub = [320, 338] as const
-  for (const [fx, fy] of [[226, 384], [414, 384]] as const) {
-    out += path(`M${hub[0]} ${hub[1]}L${fx} ${fy}`, 'w2') + path(`M${hub[0]} ${hub[1] + 2.4}L${fx + 1.6} ${fy - 1}`, 'w0') + rect(fx - 5, fy - 1, 10, 4, 'w1 pf', 1.5)
+function tripod() {
+  const leg = path('M319 335Q285 340 272 352L226 381V385L279 360Q294 351 320 347Z', 'w1 mu-wood') +
+    path('M317 339Q290 344 274 355L232 380', 'w0') + rect(220, 381, 13, 6, 'w1 mu-brass', 2) +
+    line(222, 384, 231, 384) + screw(277, 355, 2)
+  return path('M316 343L321 370H327L324 343Z', 'w1 mu-amber') + rect(319, 368, 10, 5, 'w1 mu-brass', 1) +
+    leg + mirror(leg) +
+    rect(309, 333, 22, 16, 'w1 mu-brass', 3) + screw(320, 341, 4.6)
+}
+
+function support() {
+  let post = rect(316, 250, 8, 47, 'w1 mu-brass') + line(318, 251, 318, 296, 'w0 pw')
+  post += path('M313 296Q317 317 312 333H328Q323 317 327 296Z', 'w1 mu-wood') +
+    path('M316 296Q319 317 315 333M324 296Q321 317 325 333', 'w0')
+  for (const y of [254, 292, 328]) post += rect(311, y, 18, 7, 'w1 mu-brass', 1.5) + line(311, y + 2, 329, y + 2)
+  return tripod() + post + rect(329, 294, 14, 3, 'w1 mu-brass') +
+    circle(344, 295.5, 5, 'w1 mu-brass') + knurl(344, 295.5, 5, 18, 1.4) + screw(344, 295.5, 2.2)
+}
+
+function desk() {
+  const board = path('M158 239V80Q158 64 168 62H472Q482 64 482 80V239Z', 'w2 mu-amber')
+  let lip = rect(152, 235, 336, 18, 'w2 mu-wood', 2) + rect(152, 235, 336, 4, 'w1 mu-brass', 1)
+  for (const y of [241, 245, 249]) lip += path(`M155 ${y}q46 -2 78 0t81 0t84 0t86 0`, 'w0 mu-grain')
+  for (const x of [163, 477]) {
+    lip += rect(x - 4, 235, 8, 18, 'w1 mu-brass', 1) + screw(x, 244, 2)
+    lip += line(x, 78, x, 221, 'w0') + screw(x, 71, 2.2) + screw(x, 227, 2.2)
   }
-  out += path(`M${hub[0]} ${hub[1]}L${hub[0] + 6} 370`, 'w1') + rect(hub[0] + 2, 369, 8, 3, 'w1 pf', 1)
-  out += rect(hub[0] - 8, hub[1] - 6, 16, 12, 'w1 pf', 2) + screw(hub[0], hub[1], 2.4, 30)
-  out += rect(314, 296, 12, 42, 'w1 pf') + line(317, 298, 317, 336, 'w0') + line(323, 298, 323, 336, 'w0')
-  out += rect(316.6, 246, 6.8, 52, 'w1 pf') + line(318.6, 248, 318.6, 296, 'w0')
-  out += rect(311, 292, 18, 8, 'w1 pf', 1.5) + line(329, 296, 340, 296, 'w1') + circle(343, 296, 4, 'w1 pf') + knurl(343, 296, 4, 18, 1)
-  out += rect(DESK.x0, DESK.top, DESK.x1 - DESK.x0, DESK.bottom - DESK.top, 'w2 pf') + rect(DESK.x0 + 3, DESK.top + 3, DESK.x1 - DESK.x0 - 6, DESK.bottom - DESK.top - 6, 'w0')
-  for (let x = DESK.x0 + 6; x < DESK.x1 - 4; x += 4) out += line(x, DESK.top + 4, x, DESK.top + 11, 'w0')
-  out += rect(156, 236, 328, 6, 'w2 pf') + rect(156, 242, 328, 6, 'w1 pf')
-  for (let x = 160; x < 482; x += 2.6) out += line(x, 243.2, x, 246.8, 'w0')
-  out += circle(320, 252, 6, 'w1 pf') + knurl(320, 252, 6, 24, 1.2) + circle(320, 252, 2, 'w0')
-  return out
+  return board + lip + `<g class="mu-plate">${plate(320, 244, 'LEGGIO · II', 5.6)}</g>`
 }
 
 /* ============================================================
-   Score · two pages, staves, printed notes; the right leaf with a back face
+   谱页沿同一书脊展开，末行留给蘸水笔
    ============================================================ */
-function staves(x0: number, x1: number, skipLast = false) {
+function staves(x0: number, x1: number) {
   let out = ''
-  STAVES.forEach((y, i) => {
-    if (skipLast && i === STAVES.length - 1) return
+  for (const y of STAVES) {
     for (let k = 0; k < 5; k++) out += line(x0, y + k * GAP, x1, y + k * GAP, 'w0')
     out += line(x0, y, x0, y + 4 * GAP, 'w0') + line(x1, y, x1, y + 4 * GAP, 'w0')
-  })
+  }
   return out
 }
 function printed(x0: number, seed: number, rows: number) {
@@ -103,34 +108,45 @@ function printed(x0: number, seed: number, rows: number) {
 }
 function header(x: number, title: string, n: number) {
   return `<text x="${x}" y="${PAGE.top + 12}" font-size="4.6" letter-spacing="1.4" text-anchor="middle">${title}</text>` +
-    `<text x="${x}" y="${PAGE.bottom - 4}" font-size="3.6" text-anchor="middle">${n}</text>`
+    `<text x="${x - 6}" y="${PAGE.bottom - 4}" font-size="3.6" text-anchor="middle">${n}</text>`
+}
+
+const mirror = (art: string) => `<g transform="translate(${2 * PAGE.spine} 0) scale(-1 1)">${art}</g>`
+const page = (edge: number, offset: number) => path(
+  `M${PAGE.spine} ${PAGE.top + 6}Q368 ${24 + offset} ${edge} ${PAGE.top + offset}V${231 + offset / 3}Q390 ${230 + offset / 3} ${PAGE.spine} ${PAGE.bottom}Z`,
+  'w1 pf',
+)
+function bookBlock() {
+  let stack = path('M320 60Q380 40 475 60V234H320Z', 'w2 mu-wood')
+  for (let n = 3; n >= 1; n--) stack += page(PAGE.r + n * 1.6, n * 3.2)
+  return stack + mirror(stack)
 }
 
 function score() {
-  let out = ''
-  for (let k = 4; k >= 1; k--) out += rect(PAGE.l - k * 1.2, PAGE.top + k * .8, PAGE.r - PAGE.l + k * 2.4, PAGE.bottom - PAGE.top - k * .8, 'w0 pf')
-  out += rect(PAGE.l, PAGE.top, PAGE.spine - PAGE.l, PAGE.bottom - PAGE.top, 'w1 pf') + staves(PAGE.l + 10, PAGE.spine - 8) + printed(PAGE.l + 10, 1, 6) + header((PAGE.l + PAGE.spine) / 2, 'ÉTUDE · N° 2', 1)
-  out += rect(PAGE.spine, PAGE.top, PAGE.r - PAGE.spine, PAGE.bottom - PAGE.top, 'w1 pf') + staves(PAGE.spine + 8, PAGE.r - 10) + header((PAGE.spine + PAGE.r) / 2, '', 4)
-  const front = rect(PAGE.spine, PAGE.top, PAGE.r - PAGE.spine, PAGE.bottom - PAGE.top, 'w1 pf') + staves(PAGE.spine + 8, PAGE.r - 10) + printed(PAGE.spine + 8, 3, 6) + header((PAGE.spine + PAGE.r) / 2, '', 2)
-  const mirror = (x: number) => 2 * PAGE.spine - x
-  const back = rect(PAGE.spine, PAGE.top, PAGE.r - PAGE.spine, PAGE.bottom - PAGE.top, 'w1 pf') + staves(PAGE.spine + 8, PAGE.r - 10) +
-    `<g transform="translate(${2 * PAGE.spine} 0) scale(-1 1)">${printed(mirror(PAGE.r - 10) , 5, 7)}${header((PAGE.l + PAGE.spine) / 2, '', 3)}</g>`
-  out += `<g class="${P}leaf" style="transform-box:view-box;transform-origin:${PAGE.spine}px 0"><g class="${P}front">${front}</g><g class="${P}back">${back}</g></g>`
-  out += hatch(`${P}gutter`, [PAGE.spine - 6, PAGE.top, 12, PAGE.bottom - PAGE.top], 90, 1.2) + line(PAGE.spine, PAGE.top, PAGE.spine, PAGE.bottom, 'w1')
-  return out
+  const left = PAGE.l + 10, right = PAGE.spine + 8
+  const leaf = page(PAGE.r, 0), ruled = staves(right, PAGE.r - 10)
+  const leftPage = mirror(leaf) + staves(left, PAGE.spine - 8) + printed(left, 1, STAVES.length) + header(246, 'ÉTUDE · N° 2', 1)
+  const rightPage = leaf + ruled + header(394, '', 4)
+  const corner = path('M449 44Q450 58 445 66Q456 60 468 64Z', 'w0 mu-wood') +
+    path('M449 44L468 64Q457 60 449 62Q451 54 449 44Z', 'w1 pf')
+  const front = leaf + ruled + printed(right, 3, STAVES.length - 1) + header(394, '', 2) + corner
+  const back = leaf + ruled + mirror(printed(left, 5, STAVES.length) + header(246, '', 3))
+  const turn = `<g class="${P}leaf" style="transform-box:view-box;transform-origin:${PAGE.spine}px 0"><g class="${P}front">${front}</g><g class="${P}back">${back}</g></g>`
+  const gutter = path('M320 54Q326 51 330 50Q325 134 330 231L320 234Z', 'if ns ms-crease')
+  return bookBlock() + leftPage + rightPage + turn + gutter + mirror(gutter) + line(PAGE.spine, PAGE.top + 6, PAGE.spine, PAGE.bottom, 'w1')
 }
 
 /* ============================================================
-   Pen and the ink it lays down
+   蘸水笔与笔迹
    ============================================================ */
 function pen() {
   const a = -52 * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux
   const at = (t: number, w: number) => `${r(ux * t + nx * w)} ${r(uy * t + ny * w)}`
-  let out = path(`M0 0L${at(9, -2)}L${at(12, -2.4)}L${at(12, 2.4)}L${at(9, 2)}Z`, 'w1 pf') + path(`M${at(1.5, 0)}L${at(8, 0)}`, 'w0') + circle(ux * 8.4, uy * 8.4, .6, 'w0')
-  out += path(`M${at(12, -2.6)}L${at(26, -3.2)}L${at(26, 3.2)}L${at(12, 2.6)}Z`, 'w1 pf')
+  let out = path(`M0 0L${at(9, -2)}L${at(12, -2.4)}L${at(12, 2.4)}L${at(9, 2)}Z`, 'w1 mu-brass') + path(`M${at(1.5, 0)}L${at(8, 0)}`, 'w0') + circle(ux * 8.4, uy * 8.4, .6, 'w0')
+  out += path(`M${at(12, -2.6)}L${at(26, -3.2)}L${at(26, 3.2)}L${at(12, 2.6)}Z`, 'w1 mu-brass')
   for (let t = 14; t < 26; t += 1.6) out += path(`M${at(t, -3)}L${at(t + .8, 3)}`, 'w0')
-  out += path(`M${at(26, -3.6)}L${at(104, -3.2)}L${at(108, 0)}L${at(104, 3.2)}L${at(26, 3.6)}Z`, 'w1 pf') + path(`M${at(28, -1.6)}L${at(102, -1.4)}`, 'w0')
-  for (const t of [40, 42, 90]) out += path(`M${at(t, -3.5)}L${at(t, 3.5)}`, 'w0')
+  out += path(`M${at(26, -3.6)}L${at(104, -3.2)}L${at(108, 0)}L${at(104, 3.2)}L${at(26, 3.6)}Z`, 'w1 mu-ebony') + path(`M${at(28, -1.6)}L${at(102, -1.4)}`, 'w0 pw')
+  for (const t of [40, 42, 90]) out += path(`M${at(t, -3.5)}L${at(t, 3.5)}`, 'w1 ms-inlay')
   return out
 }
 
@@ -140,10 +156,15 @@ function ink() {
 
 export function standSvg() {
   const [sx, sy] = STAND_PHRASE[0]!.at(0).p
-  const defs = `<defs>${shadowDef(`${P}sh`)}<clipPath id="${P}gutter">${rect(PAGE.spine - 6, PAGE.top, 12, PAGE.bottom - PAGE.top, '')}</clipPath></defs>`
-  const body = defs + shadow(`${P}sh`, 320, 384, 150, 10) + stand() + score() + ink() +
-    `<g class="${P}pen" style="transform:translate(${r(sx)}px, ${r(sy)}px)">${pen()}</g>` + plate(560, 386, 'LEGGIO · II')
-  return `<svg class="mu mu-stand" viewBox="0 0 640 400" role="img" aria-hidden="true">${body}</svg>`
+  const ground = shadow(`${P}sh`, 320, 384, 137, 13) +
+    [226, 414].map(x => shadow(`${P}sh`, x, 387, 24, 3)).join('')
+  const writing = `<g class="${P}pen" style="transform:translate(${r(sx)}px, ${r(sy)}px)">${pen()}</g>`
+  return `<svg class="mu mu-stand" viewBox="0 0 640 400" role="img" aria-hidden="true">
+    <defs>${shadowDef(`${P}sh`)}</defs>
+    <g transform="translate(320 201) scale(.9) translate(-320 -210)">
+      ${ground}<g class="mu-hit">${support()}${desk()}<g class="ms-book">${score()}</g>${ink()}${writing}</g>
+    </g>
+  </svg>`
 }
 
 /* ============================================================
@@ -182,11 +203,15 @@ export const STAND_SCORE: Score = {
 }
 
 export const STAND_CSS = `
+.mu-stand .ms-book .w0 { stroke-opacity: .55; }
+.mu-stand .ms-book .mu-note { opacity: .75; }
+.mu-stand .ms-crease { opacity: .08; }
+.mu-stand .ms-inlay { stroke: var(--mu-brass); }
 ${motion.penFrames}
 ${motion.inkFrames}
 .iso-host[data-hover] .mu-stand .${P}pen { animation: ${P}write ${PASS.total}s linear infinite; }
 ${motion.inkRules}
-.mu-stand .${P}leaf { transform: scaleX(1); transition: transform 900ms cubic-bezier(.45,.05,.35,1); }
+.mu-stand .${P}leaf { transform: scaleX(1); transition: transform ${ms(UPRIGHT * 2)}ms ease-in-out; }
 .iso-host[data-open] .mu-stand .${P}leaf { transform: scaleX(-1); }
 .mu-stand .${P}front { opacity: 1; transition: opacity 0s ${ms(UPRIGHT)}ms; }
 .mu-stand .${P}back { opacity: 0; transition: opacity 0s ${ms(UPRIGHT)}ms; }

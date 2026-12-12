@@ -6,7 +6,9 @@
  *           double frame), shadow (a faint ground ellipse from a radial gradient), count (how many drawn primitives a markup holds), buzzFrames / riseFrames (a decaying shake, a one-shot rise inside a loop), MUSIC_BASE (the ink/paper rules every music object shares)
  * [POS]: the base of objects/music/. Ink is var(--text), paper var(--surface-base): every music object follows the skin, a dark skin turns them into light lines on a dark ground.
  *        Line weights are viewBox units in four steps (w0 .25, w1 .6, w2 1.2, w3 2). No bitmap, no <image>, no blur: volume is hatching and engraved ticks; the one soft fill is the ground shadow
- * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *        曲线、木色、黄铜、命中轮廓与悬停特写供全套物件共用。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { escapeXml } from '../iso.ts'
 
@@ -143,19 +145,19 @@ export function plate(cx: number, cy: number, label: string, size = 5.2) {
     `<text x="${r(cx)}" y="${r(cy + size * .36)}" font-size="${size}" letter-spacing="${r(size * .22)}" text-anchor="middle">${escapeXml(label)}</text>`
 }
 
-/** A drafting detail: a thin circle marks the spot on the main view, a leader runs to a round window holding the magnified mechanism (content, drawn in window coordinates and clipped to it), labelled under the window */
-export function detail(id: string, mark: { x: number; y: number; r: number }, win: { x: number; y: number; r: number }, label: string, content: string) {
+/** 特写 · 引线连接两圆边缘，放大内容按窗口坐标裁切。 */
+export function detail(id: string, mark: { x: number; y: number; r: number }, win: { x: number; y: number; r: number }, content: string) {
   const dx = win.x - mark.x, dy = win.y - mark.y, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d
-  return circle(mark.x, mark.y, mark.r, 'w0') + line(mark.x + ux * mark.r, mark.y + uy * mark.r, win.x - ux * (win.r + 2), win.y - uy * (win.r + 2), 'w0') +
+  return '<g class="mu-detail">' + circle(mark.x, mark.y, mark.r, 'w1 dash') + line(mark.x + ux * mark.r, mark.y + uy * mark.r, win.x - ux * (win.r + 2), win.y - uy * (win.r + 2), 'w1 dash') +
     `<clipPath id="${id}"><circle cx="${r(win.x)}" cy="${r(win.y)}" r="${r(win.r)}"/></clipPath>` + circle(win.x, win.y, win.r, 'w1 pf') +
     `<g clip-path="url(#${id})">${content}</g>` + circle(win.x, win.y, win.r, 'w1') + circle(win.x, win.y, win.r + 2, 'w0') +
-    `<text x="${r(win.x)}" y="${r(win.y + win.r + 10)}" font-size="4.4" letter-spacing="1.2" text-anchor="middle">${escapeXml(label)}</text>`
+    '</g>'
 }
 
 /** The gradient a shadow uses; put it in the object's <defs> */
 export const shadowDef = (id: string) =>
   `<radialGradient id="${id}"><stop offset="0" style="stop-color:var(--ink);stop-opacity:.11"/><stop offset=".7" style="stop-color:var(--ink);stop-opacity:.04"/><stop offset="1" style="stop-color:var(--ink);stop-opacity:0"/></radialGradient>`
-export const shadow = (id: string, cx: number, cy: number, rx: number, ry: number) => `<ellipse cx="${r(cx)}" cy="${r(cy)}" rx="${r(rx)}" ry="${r(ry)}" fill="url(#${id})" class="ns"/>`
+export const shadow = (id: string, cx: number, cy: number, rx: number, ry: number) => `<ellipse cx="${r(cx)}" cy="${r(cy)}" rx="${r(rx)}" ry="${r(ry)}" style="fill:url(#${id})" class="ns"/>`
 
 /** Drawn primitives in a markup (the detail measure the contract counts) */
 export function count(markup: string) {
@@ -179,11 +181,29 @@ export function riseFrames(name: string, dx: number, dy: number, until: number) 
 }
 
 export const MUSIC_BASE = `
-.mu { display: block; width: 100%; height: auto; overflow: hidden; pointer-events: none; --ink: var(--text, #1c1a17); --pap: var(--surface-base, #faf8f4); }
+.iso-host:has(> .mu) { pointer-events: none; }
+svg.mu {
+  display: block; width: 100%; height: auto; overflow: hidden; pointer-events: none;
+  --ink: var(--text, #1c1a17);
+  --pap: var(--surface-base, #faf8f4);
+  --mu-gold: var(--warning, #a77834);
+  --mu-wood: color-mix(in srgb, var(--mu-gold) 9%, var(--pap));
+  --mu-amber: color-mix(in srgb, var(--mu-gold) 23%, var(--pap));
+  --mu-brass: color-mix(in srgb, var(--mu-gold) 40%, var(--pap));
+  --mu-ebony: light-dark(color-mix(in srgb, var(--ink) 83%, var(--pap)), color-mix(in srgb, var(--ink) 12%, var(--pap)));
+}
+.iso-host:not(.is-on-canvas) .mu-hit { pointer-events: visiblePainted; }
+.mu .mu-detail { pointer-events: none; opacity: 0; transition: opacity 160ms ease; }
+.iso-host[data-hover] .mu-detail { opacity: 1; transition: opacity 320ms ease 180ms; }
 .mu path, .mu circle, .mu ellipse, .mu rect { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
 .mu .w0 { stroke-width: .25; } .mu .w1 { stroke-width: .6; } .mu .w2 { stroke-width: 1.2; } .mu .w3 { stroke-width: 2; }
 .mu .pf { fill: var(--pap); } .mu .if { fill: var(--ink); } .mu .ns { stroke: none; } .mu .pw { stroke: var(--pap); } .mu .ns-f { fill: none; }
 .mu .dash { stroke-dasharray: 2.2 1.6; } .mu .dot { stroke-dasharray: .1 1.4; }
+.mu .mu-wood { fill: var(--mu-wood); }
+.mu .mu-amber { fill: var(--mu-amber); }
+.mu .mu-brass, .mu .mu-plate .pf { fill: var(--mu-brass); }
+.mu .mu-ebony { fill: var(--mu-ebony); }
+.mu .mu-grain { stroke-opacity: .42; }
 .mu text { fill: var(--ink); stroke: none; font-family: var(--font-mono, ui-monospace, Menlo, monospace); }
 @media (prefers-reduced-motion: reduce) { .mu, .mu * { animation: none !important; transition: none !important; } }
 `

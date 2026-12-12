@@ -1,43 +1,40 @@
 /**
- * [INPUT]: the engraving kit of ./line.ts (curve, inset, ticks, dbl, screw, note, plate, shadow, frames); the Score type and ms from ./pitch.ts
- * [OUTPUT]: pianoSvg(): PIANO · I, a concert grand in plan (640×400) for the empty Reading view; PIANO_CSS; PIANO_SCORE (the click score); PIANO_KEYS (the 52 white and 36 black keys it draws, for the tests)
- * [POS]: music object M1, the counterpart of the typewriter. The plan is one model: 88 keys from A0 at the top (bass on the player's left), a straight bass side and a bent treble side,
- *        tuning pins, dampers, trichord treble strings that end on a bridge solved from the bent rim, a parallel band of overstrung bass strings crossing them onto their own bridge, hitch pins along the inner rim, the iron frame with its struts and bolts,
- *        hidden lines (dashed) for the music desk, legs and soundboard ribs. Hover plays a phrase: each key goes ink, the string group in line with it shakes, a note rises in the band above.
- *        is-typing keeps playing and draws a staff left to right with the phrase's notes on their pitches. Open raises the lid in the front elevation at the lower right (hinge on the bass side, prop stick);
- *        the prop swings up PROP_AT after the lid starts. The click sounds only the lid: the keys play no chord, since none is pressed
- * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ * [INPUT]: line.ts 的版画笔刷和材质、cycle.ts 的演奏周期、pitch.ts 的录音提示。
+ * [OUTPUT]: pianoSvg、PIANO_CSS、PIANO_SCORE、PIANO_KEYS。
+ * [POS]: 解读空态。琴框、琴盖与弦桥共享俯视轮廓，三条琴腿落在同一地面。
+ *        键面下沉、弦组振动与琴声共用音序。点击升降琴盖，生成解读时谱面随旋律写入。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { buzzFrames, circle, curve, dbl, inset, line, note, path, plate, r, rect, riseFrames, screw, shadow, shadowDef, ticks, type Pt } from './line.ts'
 import { cycle, restFrames } from './cycle.ts'
-import { ms, type Cue, type Score } from './pitch.ts'
+import type { Cue, Score } from './pitch.ts'
 
-const P = 'pn-'
-const X0 = 40, Y0 = 136
-const L = 420, W = 215
-const at = (u: number, v: number): Pt => [X0 + u, Y0 + v]
+const W = 215
+const at = (u: number, v: number): Pt => [u, v]
 
 /* ============================================================
    Case · the contour in plan (u along the length, v across; keyboard at u = 0)
    ============================================================ */
-const CASE = curve(at(50, 0), [
+const shell = (start: number) => curve(at(start, 0), [
   ['L', at(370, 0)],
   ['C', at(400, 0), at(420, 16), at(420, 44)],
   ['C', at(420, 70), at(405, 86), at(380, 98)],
   ['C', at(320, 126), at(270, 140), at(230, 170)],
   ['C', at(200, 192), at(180, 215), at(140, 215)],
-  ['L', at(50, 215)],
+  ['L', at(start, 215)],
 ], true)
+const CASE = shell(50)
 
 /** The rim's u at a depth v on the tail and bent side (the far end of the strings) */
 function rimU(v: number) {
   let best = 0
-  for (const p of CASE.points) if (Math.abs(p[1] - (Y0 + v)) < 1.2 && p[0] - X0 > best) best = p[0] - X0
+  for (const p of CASE.points) if (Math.abs(p[1] - v) < 1.2 && p[0] > best) best = p[0]
   return best
 }
 
 /* ============================================================
-   Keys · 52 white from A0 (top) to C8; a black key after A, C, D, F, G
+   Keys · 52 white from A0 (left) to C8; a black key after A, C, D, F, G
    ============================================================ */
 const KEY_V0 = 8, KEY_V1 = 207, WHITE = 52, KW = (KEY_V1 - KEY_V0) / WHITE
 const BLACK_AFTER = new Set(['A', 'C', 'D', 'F', 'G'])
@@ -55,12 +52,12 @@ const TREBLE_V0 = 92, GROUP = 2.05, GROUPS = Math.floor((204 - TREBLE_V0) / GROU
 const groupOf = (k: number) => Math.max(0, Math.min(GROUPS - 1, Math.round((keyV(k) - TREBLE_V0) / GROUP)))
 
 function keyboard() {
-  let out = rect(...at(0, -6), 50, W + 12, 'w2 pf') + rect(...at(0, -6), 50, KEY_V0 + 6 - 1, 'w1 pf') + rect(...at(0, KEY_V1 + 1), 50, W + 6 - KEY_V1 - 1, 'w1 pf')
+  let out = rect(...at(0, -5), 50, W + 10, 'w2 mu-wood') + rect(...at(0, -5), 50, KEY_V0 + 5 - 1, 'w1 mu-amber') + rect(...at(0, KEY_V1 + 1), 50, W + 5 - KEY_V1 - 1, 'w1 mu-amber')
   out += dbl(`M${at(44, KEY_V0)}L${at(44, KEY_V1)}`.replace(/,/g, ' '), 1.6) + line(...at(48, KEY_V0), ...at(48, KEY_V1), 'w0')
-  for (let i = 0; i < WHITE; i++) out += rect(...at(2, KEY_V0 + i * KW), 42, KW, `w0 pf pn-k pn-k${i}`)
+  for (let i = 0; i < WHITE; i++) out += rect(...at(2, KEY_V0 + i * KW), 42, KW, `w1 pf pn-k pn-k${i}`)
   for (const i of PIANO_KEYS.blackAfter) {
-    const v = KEY_V0 + (i + 1) * KW - KW * .29
-    out += rect(...at(18, v), 26, KW * .58, 'if ns pn-bk') + line(...at(19.5, v + KW * .29), ...at(42.5, v + KW * .29), 'w0 pw')
+    const v = KEY_V0 + (i + 1) * KW - KW * .31
+    out += rect(15, v, 29, KW * .62, 'mu-ebony w0 pn-bk', .35)
   }
   out += dbl(`M${at(2, KEY_V0)}L${at(2, KEY_V1)}`.replace(/,/g, ' '), 1.4)
   return out
@@ -100,15 +97,14 @@ function strings() {
   for (let g = 0; g < GROUPS; g++) {
     const v = TREBLE_V0 + g * GROUP, end = rimU(v) - 24
     bridge.push(at(end, v))
-    let group = ''
-    for (const dv of [-.45, 0, .45]) group += line(...at(84, v + dv), ...at(end + 2.5, v + dv), 'w0')
+    const group = line(...at(84, v), ...at(end + 2.5, v), 'w1 pn-string')
     treble += `<g class="pn-g pn-g${g}">${group}</g>`
     hitch += circle(...at(end + 11, v), .5, 'if ns')
   }
   const bridgeD = 'M' + bridge.map(p => `${r(p[0])} ${r(p[1])}`).join('L')
   let bass = '', bassHitch = ''
   for (const run of BASS_RUNS) {
-    bass += line(run.a[0], run.a[1], run.hitch[0], run.hitch[1], 'w1') + line(run.a[0], run.a[1], run.bridge[0], run.bridge[1], 'w0 pw')
+    bass += line(run.a[0], run.a[1], run.hitch[0], run.hitch[1], 'w2 pn-string') + line(run.a[0], run.a[1], run.bridge[0], run.bridge[1], 'w0 pw')
     bassHitch += circle(run.hitch[0], run.hitch[1], .75, 'if ns') + circle(run.bridge[0] - .9, run.bridge[1] + .9, .3, 'if ns')
   }
   const bassBridge = 'M' + BASS_RUNS.map(run => `${r(run.bridge[0])} ${r(run.bridge[1])}`).join('L')
@@ -123,18 +119,11 @@ function frame() {
   for (const [v] of struts) {
     const end = v < 60 ? 392 : rimU(v + 6) - 20
     const d = `M${at(70, v).join(' ')}L${at(end, v < 60 ? v + 2 : v - 8).join(' ')}`
-    out += dbl(d, 3.2, .3) + path(d, 'w0 dot')
+    out += dbl(d, 4.2, .4, 'pn-gilt') + path(d, 'w0 dot')
   }
   const rail = `M${at(68, 8).join(' ')}L${at(68, 207).join(' ')}`
   out += dbl(rail, 4, .35) + dbl(`M${at(72, 9).join(' ')}L${at(72, 206).join(' ')}`, 1.2)
   for (const s of CASE.every(34, 40, CASE.length - 120)) out += screw(s.p[0] - s.n[0] * 13.5, s.p[1] - s.n[1] * 13.5, 1.5, (s.s * 7) % 180)
-  return out
-}
-
-function hidden() {
-  let out = rect(...at(47, 28), 18, 160, 'w0 dash')
-  for (const [u, v, rad] of [[64, 18, 9], [64, 197, 9], [388, 40, 9]] as const) out += circle(...at(u, v), rad, 'w0 dash') + circle(...at(u, v), 3, 'w0 dash')
-  for (let i = 0; i < 9; i++) out += line(...at(110 + i * 30, 8), ...at(60 + i * 30, 207), 'w0 dash')
   return out
 }
 
@@ -145,9 +134,9 @@ function hinges() {
 }
 
 /* ============================================================
-   Bands · the dimension line, rising notes, the staff the typing draws
+   音符 · 悬停在琴盖左侧上浮，解读生成时在上方写谱
    ============================================================ */
-const STAFF = { x0: 78, x1: 470, top: 34, gap: 5.6 }
+const STAFF = { x0: 124, x1: 516, top: 23, gap: 5.6 }
 const SPAN = STAFF.x1 - STAFF.x0
 const pitchY = (k: number) => STAFF.top + 4 * STAFF.gap - (k - 25) * STAFF.gap / 2
 
@@ -174,52 +163,130 @@ function staff() {
 function rising() {
   return MELODY.slice(0, 6).map((k, i) => {
     const kind = (['e', 'q', 'b', 'e', 'q', 'h'] as const)[i]!
-    const x = 150 + ((groupOf(k) * 37) % 260), delay = i * STEP * 1.4
-    return `<g class="pn-rise" style="animation-delay:${r(delay)}s">${note(kind, x, Y0 - 20, .95)}</g>`
+    const x = 76 + ((groupOf(k) * 37) % 60), delay = i * STEP * 1.4
+    return `<g class="pn-rise" style="animation-delay:${r(delay)}s">${note(kind, x, 161 + i % 3 * 18, .95)}</g>`
   }).join('')
 }
 
-function dimension() {
-  const y = Y0 - 10, a = X0, b = X0 + L
-  return line(a, y, b, y, 'w0') + line(a, y - 3, a, y + 3, 'w0') + line(b, y - 3, b, y + 3, 'w0') + line(a, y, a + 4, y - 1.2, 'w0') + line(a, y, a + 4, y + 1.2, 'w0') +
-    line(b, y, b - 4, y - 1.2, 'w0') + line(b, y, b - 4, y + 1.2, 'w0') +
-    `<rect x="${r((a + b) / 2 - 16)}" y="${y - 3.5}" width="32" height="7" class="pf ns"/><text x="${r((a + b) / 2)}" y="${y + 1.8}" font-size="5" letter-spacing="1.4" text-anchor="middle">2 740</text>`
+/* ============================================================
+   斜投影 · u 沿琴长，v 沿键盘，h 沿重力方向。
+   ============================================================ */
+const FLOOR = 109
+const LENGTH: Pt = [.72, -.211], WIDTH: Pt = [1.1, .265], vertical: Pt = [0, 1]
+const screen = (u: number, v: number, h = 0): Pt =>
+  [r(119 + LENGTH[0] * u + WIDTH[0] * v), r(205 + LENGTH[1] * u + WIDTH[1] * v + h)]
+const matrix = (u: Pt, v: Pt, origin: Pt) => `matrix(${[...u, ...v, ...origin].join(',')})`
+const group = (transform: string, body: string) => `<g transform="${transform}">${body}</g>`
+const place = (origin: Pt, body: string) => group(`translate(${origin.join(' ')})`, body)
+const plan = (h: number, body: string) => group(matrix(LENGTH, WIDTH, screen(0, 0, h)), body)
+const front = (u: number, h: number, body: string) => group(matrix(WIDTH, vertical, screen(u, 0, h)), body)
+const LEGS: Pt[] = [[19, 7], [19, 207], [388, 72]]
+
+/* ---- 有凹槽的锥形琴腿、铜箍与脚轮 ---- */
+function leg([u, v]: Pt) {
+  let part = path('M-8 30H8L4 94H-4Z', 'w2 mu-wood') + path('M3 32H8L4 94H1Z', 'w0 mu-amber')
+  for (let i = -2; i <= 2; i++) part += line(i * 2.4, 48, i * 1.15, 86, 'w0 mu-grain')
+  part += rect(-11, 29, 22, 9, 'w2 mu-wood', 1) + rect(-9, 38, 18, 4, 'w1 mu-brass', .5)
+  part += rect(-7.5, 44, 15, 1.6, 'w1 mu-brass') + rect(-5, 89, 10, 8, 'w1 mu-brass', .8)
+  part += line(-5, 92, 5, 92, 'w1') + rect(-2.5, 97, 5, 4, 'w1 mu-ebony')
+  part += circle(0, FLOOR - 4.5, 4.5, 'w2 mu-brass') + circle(0, FLOOR - 4.5, 2, 'w1 pf')
+  return place(screen(u, v), part)
 }
 
-/* ============================================================
-   Front elevation · the lid on its bass-side hinge, the prop stick, legs and lyre
-   ============================================================ */
-const EL = { x: 474, y: 262, hinge: [486, 300] as Pt }
-function elevation() {
-  const [hx, hy] = EL.hinge
-  let out = rect(EL.x - 6, EL.y - 10, 158, 110, 'w0') + rect(EL.x - 4, EL.y - 8, 154, 106, 'w0')
-  out += `<text x="${EL.x}" y="${EL.y - 1}" font-size="4" letter-spacing="1">ELEV · A</text>`
-  out += rect(hx, hy, 120, 6, 'w2 pf') + rect(hx + 2, hy + 6, 116, 12, 'w1 pf') + line(hx + 2, hy + 9, hx + 118, hy + 9, 'w0') + line(hx + 2, hy + 15, hx + 118, hy + 15, 'w0')
-  for (let x = hx + 4; x < hx + 117; x += 2.2) out += line(x, hy + 10, x, hy + 14, 'w0')
-  for (const lx of [hx + 10, hx + 104]) {
-    out += path(`M${lx} ${hy + 18}L${lx + 1.5} ${hy + 50}L${lx + 4.5} ${hy + 50}L${lx + 6} ${hy + 18}Z`, 'w1 pf')
-    for (let k = 0; k < 4; k++) out += line(lx + .6, hy + 22 + k * 7, lx + 5.4, hy + 22 + k * 7, 'w0')
-    out += circle(lx + 3, hy + 53, 3, 'w1 pf') + circle(lx + 3, hy + 53, 1, 'w0')
+function pedals() {
+  let out = dbl('M-13 87L24 24M9 86L44 28', 2, .4)
+  out += path('M-22 28H20L16 39H-18Z', 'w2 mu-wood')
+  for (const x of [-15, 10]) out += path(`M${x - 3} 39h6l-2 45h-4Z`, 'w1 mu-amber')
+  for (const x of [-9, -1, 7]) out += rect(x, 39, 1.65, 45, 'w1 mu-brass')
+  out += rect(-23, 82, 42, 9, 'w2 mu-wood', 1.3) + line(-22, 85, 18, 85, 'w0')
+  for (const x of [-11, -1, 9]) out += path(`M${x} 89h4l-12 8q-10 3-6-2Z`, 'w1 mu-brass')
+  return place(screen(32, W / 2), out)
+}
+
+/* ---- 从弧边最右的切点开始，沿可见侧面排木纹。---- */
+const side = CASE.points.slice(0, -1).map(([u, v]) => screen(u, v))
+const RIM = side.slice(side.reduce((start, point, i) => point[0] > side[start]![0] ? i : start, 0))
+const rimLine = (height: number) => RIM.map(([x, y]) => `${x} ${r(y + height)}`).join('L')
+
+function sideWall() {
+  const lower = [...RIM].reverse().map(([x, y]) => `${x} ${r(y + 32)}`).join('L')
+  let out = path(`M${rimLine(0)}L${lower}Z`, 'w2 mu-amber')
+  for (const y of [3, 5, 26, 29]) out += path(`M${rimLine(y)}`, 'w1')
+  for (let i = 0; i < 6; i++) {
+    const grain = RIM.map(([x, y], j) => `${x} ${r(y + 8 + i * 3 + Math.sin(j / 9 + i) * .95)}`).join('L')
+    out += path(`M${grain}`, 'w0 mu-grain')
   }
-  const cx = hx + 60
-  out += path(`M${cx - 9} ${hy + 18}C${cx - 12} ${hy + 30} ${cx - 6} ${hy + 40} ${cx - 8} ${hy + 46}L${cx + 8} ${hy + 46}C${cx + 6} ${hy + 40} ${cx + 12} ${hy + 30} ${cx + 9} ${hy + 18}`, 'w1')
-  for (const dx of [-5, 0, 5]) out += rect(cx + dx - 1.4, hy + 46, 2.8, 5, 'w1 pf')
-  out += rect(hx - 4, hy - 1, 8, 3, 'w1 pf') + circle(hx, hy, 1.1, 'w1 pf')
-  const lid = rect(hx, hy - 2.4, 120, 2.4, 'w1 pf') + line(hx + 3, hy - 1.2, hx + 117, hy - 1.2, 'w0')
-  out += `<g class="pn-lid" style="transform-box:view-box;transform-origin:${hx}px ${hy}px">${lid}</g>`
-  out += `<g class="pn-prop" style="transform-box:view-box;transform-origin:${hx + 79}px ${hy}px">${rect(hx + 79, hy - 1.6, 32.5, 1.6, 'w1 pf')}</g>`
   return out
 }
 
+/* ---- 键床、立起的键盖与正面嵌牌 ---- */
+function nameboard() {
+  let face = rect(0, -7, W, 19, 'w2 mu-wood') + rect(0, -8, W, 2, 'w1 mu-amber')
+  face += line(3, 9, W - 3, 9, 'w1') + line(3, -4, W - 3, -4, 'w0')
+  for (const v of [6, W - 6]) face += screw(v, 2, 1.5)
+  for (const v of [45, 136]) face += line(v, 2, v + 34, 2, 'w1 pn-gilt')
+  face += `<text x="107.5" y="5" class="pn-word" text-anchor="middle" font-size="8" letter-spacing="2">LUMEN</text>`
+  return front(47, -2.5, face)
+}
+
+function apron() {
+  let face = rect(-5, 0, W + 10, 20, 'w2 mu-wood', 1)
+  for (let i = 0; i < 4; i++) face += path(`M0 ${5 + i * 3}q18 -1 48 0t54 0t58 0t55 0`, 'w0 mu-grain')
+  face += line(-4, 2, W + 4, 2, 'w0') + rect(-5, 17, W + 10, 3, 'w1 mu-amber')
+  face += `<g class="mu-plate">${plate(W / 2, 9.5, 'PIANO · I', 4.7)}</g>`
+  for (const v of [1, W - 1]) face += screw(v, 9, 1.35)
+  const cheek = rect(0, 0, 51, 20, 'w1 mu-amber') + rect(0, 17, 51, 3, 'w1 mu-brass')
+  return group(matrix(LENGTH, vertical, screen(0, W + 5, 12)), cheek) + front(0, 12, face)
+}
+
+function keys() {
+  let edge = rect(8, 0, KEY_V1 - 8, 4, 'w1 pf')
+  for (let i = 1; i < WHITE; i++) edge += line(8 + i * KW, 0, 8 + i * KW, 4)
+  const cheek = rect(0, 0, 49, 12, 'w2 mu-wood') + line(0, 3, 49, 3, 'w1')
+  return apron() + front(2, 9, edge) + group(matrix(LENGTH, vertical, screen(0, W + 5)), cheek) +
+    plan(9, keyboard()) + nameboard()
+}
+
+/* ---- 同一条铰链驱动琴盖与撑杆，点击从半撑升至全撑。---- */
+const LID = shell(72).d
+function lid() {
+  let face = path(LID, 'w3 mu-amber') + inset(LID, 'pn-panel', [5, 11, 14], .65)
+  let grain = ''
+  for (let i = 0; i < 23; i++) {
+    const bend = r(Math.sin(i / 3) * 4)
+    grain += path(`M83 ${18 + 8 * i}q55 ${bend} 119 0t111 0t107 0`, 'w0 mu-grain')
+  }
+  face += `<g clip-path="url(#pn-panel)">${grain}</g>`
+  face += rect(76, 1, 6, W - 4, 'w1 mu-brass') + line(79, 3, 79, W - 5, 'w0')
+  for (let v = 12; v < W; v += 32) face += screw(79, v, 1.4, 65)
+  return `<g class="pn-lid">${place([0, -4], path(LID, 'w3 pn-rim'))}${face}</g>`
+}
+
+const FOOT = screen(134, 201)
+function pose(x: number, y: number) {
+  const [dx, dy] = screen(165, 0)
+  const vx = dx + x * 171 - FOOT[0], vy = dy + y * 171 - FOOT[1]
+  return `--pn-cover: ${matrix(LENGTH, [x, y], screen(0, 0))}; --pn-stick: rotate(${r(Math.atan2(-vx, vy) * 180 / Math.PI)}deg) scaleY(${r(Math.hypot(vx, vy) / 100)});`
+}
+
+function prop() {
+  const bar = rect(-2.3, 0, 4.6, 100, 'w2 mu-amber', .6) + line(.6, 0, .6, 100, 'w0')
+  return place(FOOT, `<g class="pn-prop">${bar}${circle(0, 100, 3, 'w1 mu-brass')}</g>${screw(0, 0, 3)}`)
+}
+
+function soundboard() {
+  const rim = path(CASE.d, 'w3 mu-wood') + inset(CASE.d, 'pn-case', [2, 5, 9, 11])
+  const liner = ticks(CASE.every(2.4), -4.6, 'w0', -3.2, -1.6)
+  return plan(0, rim + `<g clip-path="url(#pn-case)">${liner}${pins()}${dampers()}${strings()}${frame()}</g>` + hinges())
+}
+
 export function pianoSvg() {
-  const body = `<defs><clipPath id="${P}case"><path d="${CASE.d}"/></clipPath>${shadowDef(`${P}sh`)}</defs>` +
-    shadow(`${P}sh`, X0 + 230, Y0 + 120, 250, 120) +
-    `<path d="${CASE.d}" class="w2 pf"/>` +
-    inset(CASE.d, `${P}case`, [1.6, 6.5, 8, 12, 13.4]) +
-    `<g clip-path="url(#${P}case)">${ticks(CASE.every(2.2), -4.6, 'w0', -3.2, -1.6)}</g>` +
-    hidden() + pins() + dampers() + strings() + frame() + hinges() + keyboard() +
-    dimension() + elevation() + rising() + staff() + plate(560, 386, 'PIANO · I')
-  return `<svg class="mu mu-piano" viewBox="0 0 640 400" role="img" aria-hidden="true">${body}</svg>`
+  const defs = `<defs><clipPath id="pn-case"><path d="${CASE.d}"/></clipPath><clipPath id="pn-panel"><path d="${LID}"/></clipPath>${shadowDef('pn-sh')}</defs>`
+  const ground = shadow('pn-sh', 319, 332, 211, 39) + LEGS.map(([u, v]) => shadow('pn-sh', ...screen(u, v, FLOOR), 28, 5)).join('')
+  const body = LEGS.map(leg).join('') + pedals() + sideWall() + lid() + soundboard() + prop() + keys()
+  return `<svg class="mu mu-piano" viewBox="0 0 640 400" role="img" aria-hidden="true">
+    ${defs}<g class="pn-grand">${ground}<g class="mu-hit">${body}</g></g>${rising()}${staff()}
+  </svg>`
 }
 
 /* ============================================================
@@ -245,7 +312,7 @@ const strikes = (part: (k: number) => number) => {
   return [...times]
 }
 const KEYS = strikes(k => k), STRUCK_GROUPS = strikes(groupOf)
-const PRESS = '@keyframes pn-press { 0% { fill: var(--pap); } 3% { fill: var(--ink); } 13% { fill: var(--ink); } 18% { fill: var(--pap); } 100% { fill: var(--pap); } }'
+const PRESS = '@keyframes pn-press { 0%, 18%, 100% { fill: var(--pn-ivory); transform: none; } 3%, 13% { fill: var(--mu-gold); transform: translate(-3px, 1.8px); } }'
 const named = (base: string, id: number, times: number[]) => times.length > 1 ? `${base}-${id}` : base
 const repeated = (base: string, frames: string, list: [number, number[]][]) => list.filter(([, t]) => t.length > 1).map(([id, t]) => restFrames(frames.replace(`@keyframes ${base} `, `@keyframes ${base}-${id} `), LOOP, PASS, t.map(x => r(x - t[0]!)))).join('')
 const pressRule = (state: string) => KEYS.map(([k, t]) => `${state} .mu-piano .pn-k${k} { animation: ${named('pn-press', k, t)} ${PASS.total}s ${t[0]}s infinite; }`).join('\n')
@@ -254,7 +321,6 @@ const buzzRule = (state: string) => STRUCK_GROUPS.map(([g, t]) => `${state} .mu-
 /* ============================================================
    Click score · the lid knocks as it lifts (the phrase, if the keys are playing, plays on); closing, the lid lands with a dull thud
    ============================================================ */
-const PROP_AT = .12
 export const PIANO_SCORE: Score = {
   open: [{ at: 0, dur: .4, part: 'lid', sound: { kind: 'noise', noise: 'lid-open' }, level: .6 }],
   close: [{ at: .3, dur: .4, part: 'lid', sound: { kind: 'noise', noise: 'lid-close' }, level: 1 }],
@@ -278,8 +344,20 @@ ${buzzRule('.iso-host.is-typing')}
 .iso-host[data-hover]:not(.is-typing) .mu-piano .pn-rise { animation: pn-up ${PASS.total}s cubic-bezier(.3,.6,.4,1) infinite; }
 .iso-host.is-typing .mu-piano .pn-sl { animation: pn-draw ${PASS.total}s linear infinite; }
 ${showFrames}
-.mu-piano .pn-lid { transform: rotate(0deg); transition: transform 900ms cubic-bezier(.32,.72,0,1); }
-.mu-piano .pn-prop { transform: rotate(0deg); transition: transform 700ms cubic-bezier(.32,.72,0,1) ${ms(PROP_AT)}ms; }
-.iso-host[data-open] .mu-piano .pn-lid { transform: rotate(-22deg); }
-.iso-host[data-open] .mu-piano .pn-prop { transform: rotate(-92deg); }
+.mu-piano {
+  --pn-ivory: light-dark(var(--pap), color-mix(in srgb, var(--ink) 72%, var(--pap)));
+  ${pose(.79, -.614)}
+}
+.iso-host[data-open] .mu-piano { ${pose(.715, -.72)} }
+.mu-piano .pn-string { stroke: color-mix(in srgb, var(--mu-gold) 70%, var(--ink)); stroke-opacity: .85; }
+.mu-piano .pn-gilt { stroke: var(--mu-brass); }
+.mu-piano .pn-word { font-family: Georgia, serif; }
+.mu-piano .pn-rim { fill: var(--mu-brass); stroke: var(--ink); }
+.mu-piano .pn-k { fill: var(--pn-ivory); stroke-opacity: .72; }
+.mu-piano .pn-bk { fill: light-dark(var(--ink), var(--pap)); stroke: var(--mu-ebony); }
+.mu-piano .pn-lid { transform: var(--pn-cover); }
+.mu-piano .pn-prop { transform: var(--pn-stick); }
+.mu-piano .pn-lid, .mu-piano .pn-prop { transform-origin: 0 0; transition: transform 720ms cubic-bezier(.32,.72,0,1); }
+.mu-piano .pn-grand { transform-origin: 320px 375px; transition: transform 360ms ease; }
+.iso-host.is-typing .mu-piano .pn-grand { transform: scale(.87); }
 `
